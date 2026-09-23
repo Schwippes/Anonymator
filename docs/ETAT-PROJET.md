@@ -122,12 +122,10 @@ avec la version suivante — inutile de rouvrir le sujet.
    Si une wheel manque, passer `python-version` de `3.14` à `3.12` dans le workflow. Décisions déjà prises,
    à ne pas rejouer : **arm64 uniquement** (plus de wheels torch x86_64), **pas de notarisation Apple**
    (procédure `xattr` livrée dans un `LISEZ-MOI.txt`). Détail : `docs/RELEASE.md` § « Build macOS ».
-7. **Branches à traiter** sur `origin` :
-   - `feat/exemples-documents` (`a3ecaf8`) : jeu de démonstration enrichi (contrat `.docx`, bulletin de paie
-     `.pdf`, FEC `.txt`, tests), produit par une autre session et **jamais relu**. À relire puis fusionner, ou
-     abandonner.
-   - `claude/unruffled-mcnulty-0fa2b1` : origine du correctif téléphone, déjà reporté dans `main` (`2dd7642`).
-     Supprimable.
+7. **Branches à supprimer** sur `origin` (le cloud ne peut pas supprimer de branche) :
+   `claude/unruffled-mcnulty-0fa2b1` (correctif téléphone déjà dans `main`, `2dd7642`) et
+   `feat/exemples-documents` (reprise dans `main` avec des SIREN remplacés : ceux d'origine étaient attribués
+   à de vraies entreprises).
 8. **Bug connu de la landing Cum'Anonyme** : le `<span class="mark">` du `<h1>` est en `white-space:nowrap` et
    **déborde horizontalement sous ~400 px** de large. Corriger sans casser le surlignage orange.
 
@@ -200,7 +198,10 @@ anonymator/
                       image_scan, download), model_loader, preferences, colors, entity_meta, icons, theme, components/
 tests/                un fichier de test par module (TDD), 122 fichiers
 exemples/             jeu de démonstration à données fictives, un exemple par module (voir « Décisions »),
-                      copié à la racine du dossier distribué par build.ps1 ; couvert par test_demo_dataset.py
+                      un fichier par point du mémo de contrôle, et trois documents réalistes (contrat .docx,
+                      bulletin de paie .pdf, FEC .txt) ; README.md décrit chaque fichier ; copié à la racine
+                      du dossier distribué par build.ps1 ; couvert par test_demo_dataset.py et
+                      test_demo_documents.py
 html/index.html       landing page Cum'Anonyme
 scripts/              build.ps1 (Windows, zip par marque), build.sh + make_icns.sh (macOS), make_ico.py,
                       make_demo_image.py

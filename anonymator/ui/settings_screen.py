@@ -129,7 +129,17 @@ class SettingsScreen(QWidget):
         self._dl_worker.download_finished.connect(self._on_model_finished)
         self._dl_worker.error.connect(self._on_model_error)
         self._dl_worker.finished.connect(self._dl_worker.deleteLater)
+        self._dl_worker.finished.connect(self._forget_dl_worker)
         self._dl_worker.start()
+
+    def _forget_dl_worker(self):
+        # Sur le modèle de file_screen._forget_worker : le worker a fini, son
+        # objet C++ est supprimé (deleteLater). On oublie le wrapper devenu mort
+        # pour que `start_model_download()` et `stop_download()` (appelé à la
+        # fermeture de la fenêtre) ne le déréférencent pas. `sender()` évite
+        # d'effacer un worker plus récent déjà assigné.
+        if self.sender() is self._dl_worker:
+            self._dl_worker = None
 
     def _on_model_progress(self, received: int, total: int):
         if total > 0:

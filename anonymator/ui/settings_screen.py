@@ -12,6 +12,7 @@ from anonymator.referential import Referential
 from anonymator.core.model_status import (is_model_available, installed_size,
                                           MODEL_DOWNLOAD_SIZE)
 from anonymator.ui.download_worker import DownloadWorker
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 _TYPES = ["PERSON", "ADDRESS", "ORG", "EMAIL", "PHONE", "IBAN", "BIC",
           "SIREN", "SIRET", "NIR", "POSTAL_CODE", "BIRTHDATE", "URL",
@@ -23,7 +24,7 @@ _CANCEL_TIMEOUT_MS = 3000
 _TERMINATE_TIMEOUT_MS = 1000
 
 
-class SettingsScreen(QWidget):
+class SettingsScreen(QWidget, WorkerOwnerMixin):
     model_ready = Signal()
 
     def __init__(self, ref, prefs, on_apply, on_back):
@@ -128,8 +129,7 @@ class SettingsScreen(QWidget):
         self._dl_worker.status.connect(self.model_dl_status.setText)
         self._dl_worker.download_finished.connect(self._on_model_finished)
         self._dl_worker.error.connect(self._on_model_error)
-        self._dl_worker.finished.connect(self._dl_worker.deleteLater)
-        self._dl_worker.start()
+        self.start_worker("_dl_worker", self._dl_worker)
 
     def _on_model_progress(self, received: int, total: int):
         if total > 0:

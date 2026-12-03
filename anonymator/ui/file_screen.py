@@ -34,6 +34,7 @@ from anonymator.ui.ooxml_scan_worker import OoxmlScanWorker
 from anonymator.ui.xlsx_scan_worker import XlsxScanWorker
 from anonymator.ui.components.perimetre_card import PerimetreCard
 from anonymator.files.ooxml import xml_parts
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 PAGE_SIZE = 20
 
@@ -46,7 +47,7 @@ def _fmt_int(n: int) -> str:
     return f"{n:,}".replace(",", " ")   # espace fine insécable
 
 
-class FileScreen(QWidget):
+class FileScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_text_review=None, on_request_model=None,
                  on_reset=None):
         super().__init__()
@@ -457,21 +458,7 @@ class FileScreen(QWidget):
             has_header=self._header_override())
         self._anon_worker.done.connect(self._on_anonymized)
         self._anon_worker.error.connect(self._on_run_error)
-        self._anon_worker.finished.connect(self._anon_worker.deleteLater)
-        self._anon_worker.finished.connect(self._forget_anon_worker)
-        self._anon_worker.start()
-
-    def _forget_worker(self):
-        # Le worker a fini : son objet C++ est supprimé (deleteLater). On oublie
-        # le wrapper (devenu mort) pour que le garde-fou de `analyze()` ne le
-        # déréférence pas au prochain lancement. `sender()` évite d'effacer un
-        # worker plus récent déjà assigné.
-        if self.sender() is self._worker:
-            self._worker = None
-
-    def _forget_anon_worker(self):
-        if self.sender() is self._anon_worker:
-            self._anon_worker = None
+        self.start_worker("_anon_worker", self._anon_worker)
 
     def _on_anonymized(self, result):
         self._set_busy(False)
@@ -502,9 +489,7 @@ class FileScreen(QWidget):
             self._worker = OoxmlScanWorker(self.path, loader, self.ref)
             self._worker.scan_finished.connect(self._on_ooxml_scanned)
             self._worker.error.connect(self._on_scan_error)
-            self._worker.finished.connect(self._worker.deleteLater)
-            self._worker.finished.connect(self._forget_worker)
-            self._worker.start()
+            self.start_worker("_worker", self._worker)
             return
         if self.path and self.path.suffix.lower() == ".xlsx":
             self._degraded = not (self.loader.has_detector() or is_model_available())
@@ -514,9 +499,7 @@ class FileScreen(QWidget):
                                           self._sheet_headers)
             self._worker.scan_finished.connect(self._on_xlsx_scanned)
             self._worker.error.connect(self._on_scan_error)
-            self._worker.finished.connect(self._worker.deleteLater)
-            self._worker.finished.connect(self._forget_worker)
-            self._worker.start()
+            self.start_worker("_worker", self._worker)
             return
         if self.doc is None:
             return
@@ -534,9 +517,7 @@ class FileScreen(QWidget):
         self._worker = FileScanWorker(self.doc, loader, self.ref, plans)
         self._worker.scan_finished.connect(self._on_scanned)
         self._worker.error.connect(self._on_scan_error)
-        self._worker.finished.connect(self._worker.deleteLater)
-        self._worker.finished.connect(self._forget_worker)
-        self._worker.start()
+        self.start_worker("_worker", self._worker)
 
     def is_busy(self) -> bool:
         """Vrai tant qu'un traitement tourne : la remise à zéro attend."""

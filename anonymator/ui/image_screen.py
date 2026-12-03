@@ -34,6 +34,7 @@ from anonymator.ui.image_scan_worker import ImageScanWorker
 from anonymator.ui.model_loader import ModelLoader
 from anonymator.ui.spatial_canvas import SpatialCanvas
 from anonymator.ui.theme import color
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 _FILTRE = "Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"
 
@@ -42,7 +43,7 @@ _FILTRE = "Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"
 _ZOOM_SOURCE = 1.0
 
 
-class ImageScreen(QWidget):
+class ImageScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
                  on_reset=None):
         super().__init__()
@@ -209,17 +210,7 @@ class ImageScreen(QWidget):
                                        self.ref)
         self._worker.scan_finished.connect(self._on_scanned)
         self._worker.error.connect(self._on_scan_error)
-        self._worker.finished.connect(self._worker.deleteLater)
-        self._worker.finished.connect(self._forget_worker)
-        self._worker.start()
-
-    def _forget_worker(self):
-        # Repris de file_screen.py : le worker a fini, son objet C++ est
-        # supprimé (deleteLater). On oublie le wrapper devenu mort pour que le
-        # garde-fou de `analyze()` ne le déréférence pas au prochain lancement.
-        # `sender()` évite d'effacer un worker plus récent déjà assigné.
-        if self.sender() is self._worker:
-            self._worker = None
+        self.start_worker("_worker", self._worker)
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy

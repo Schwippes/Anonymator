@@ -26,9 +26,10 @@ from anonymator.ui.components.cards import Card
 from anonymator.ui.components.banner import ModelBanner
 from anonymator.core.model_status import is_model_available
 from anonymator.ner import NullNer
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
-class PdfScreen(QWidget):
+class PdfScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
                  on_reset=None):
         super().__init__()
@@ -217,17 +218,7 @@ class PdfScreen(QWidget):
         self._worker = PdfScanWorker(self.path, loader, self.ref, self.ocr_provider)
         self._worker.scan_finished.connect(self._on_scanned)
         self._worker.error.connect(self._on_scan_error)
-        self._worker.finished.connect(self._worker.deleteLater)
-        self._worker.finished.connect(self._forget_worker)
-        self._worker.start()
-
-    def _forget_worker(self):
-        # Repris de file_screen.py : le worker a fini, son objet C++ est
-        # supprimé (deleteLater). On oublie le wrapper devenu mort pour que le
-        # garde-fou de `analyze()` ne le déréférence pas au prochain lancement.
-        # `sender()` évite d'effacer un worker plus récent déjà assigné.
-        if self.sender() is self._worker:
-            self._worker = None
+        self.start_worker("_worker", self._worker)
 
     def _set_busy(self, busy: bool):
         self._busy = busy

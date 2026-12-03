@@ -391,13 +391,19 @@ class PdfScreen(QWidget):
         confirm = QMessageBox.question(
             self, "Confirmer la rédaction",
             "La rédaction détruit définitivement les données sélectionnées "
-            "dans le PDF de sortie. Continuer ?")
+            "dans le PDF de sortie.\n\nLes images du PDF (photos, logos, "
+            "signatures) sont retirées : leur contenu n'est pas analysé.\n\n"
+            "Continuer ?")
         if confirm != QMessageBox.Yes:
             return
         res = self.run_redact()
         if res is not None:
-            QMessageBox.information(self, "PDF caviardé",
-                                    f"Fichier enregistré :\n{res.output_path}")
+            msg = f"Fichier enregistré :\n{res.output_path}"
+            n_images = sum(r["occurrences"] for r in res.report.to_rows()
+                           if r["type"] == "IMAGE")
+            if n_images:
+                msg += f"\n\n{n_images} image(s) retirée(s) du PDF."
+            QMessageBox.information(self, "PDF caviardé", msg)
 
     def _text_clicked(self):
         if not self.path:

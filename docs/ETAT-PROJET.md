@@ -231,8 +231,9 @@ docs/                 ETAT-PROJET.md (ce fichier), RELEASE.md, DOCUMENTATION.md 
   bannière). Téléchargement guidé (barre % réelle) depuis l'accueil ou Paramètres ; reprise sans redémarrage.
 - **GLiNER tronque > ~384 tokens** : découper le texte **avant** le NER (piège rencontré sur PDF).
 - **Exe windowed** : `sys.stdout`/`sys.stderr` sont `None` → garde-fou dans `anonymator/__main__.py`.
-- **PDF** : PDF **natifs uniquement** (scannés refusés ; contournement : exporter en `.png` et passer par le mode
-  Image), **2 modes** (rédaction juridique = destruction réelle via PyMuPDF + extraction texte), **revue visuelle
+- **PDF** : PDF **natifs uniquement** (refusés dès qu'**une** page est scannée ou en texte vectorisé ;
+  contournement : exporter en `.png` et passer par le mode Image). Au caviardage, **toutes les images sont
+  retirées** (logos compris), faute d'OCR des images d'un PDF ; le rapport d'audit les compte. **2 modes** (rédaction juridique = destruction réelle via PyMuPDF + extraction texte), **revue visuelle
   obligatoire** avant destruction ; propagation tout-document des valeurs confirmées + ordre de lecture.
   PyMuPDF isolé dans `anonymator/files/pdf/`.
 - **Office .docx/.pptx** : remap mutualisé, **revue par liste d'entités** (pas de rendu visuel), couverture cœur +

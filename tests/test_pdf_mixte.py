@@ -113,9 +113,9 @@ def test_page_avec_une_signature_seule_refusee(tmp_path):
 
 
 def test_grande_image_dans_une_page_de_texte_acceptee_limite_connue(tmp_path):
-    # Limite connue : une image insérée dans une page riche en texte (au moins
-    # 200 caractères) n'est ni refusée ni analysée, même au-dessus du seuil de
-    # 30 % de surface (pas d'OCR des pages natives).
+    # Une image insérée dans une page riche en texte (au moins 200 caractères)
+    # n'est pas refusée, même au-dessus du seuil de 30 % de surface : elle est
+    # retirée au caviardage (cf. tests/test_pdf_images.py), faute d'OCR.
     from anonymator.files.pdf.extract import SCAN_MIN_IMAGE_COVERAGE, _image_coverage
     doc = open_document(_pdf(tmp_path, ["texte_et_grande_image"]))
     assert _image_coverage(doc[0]) >= SCAN_MIN_IMAGE_COVERAGE   # l'hypothèse du test est vraie

@@ -84,6 +84,9 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
     vit hors du flux de page, purge les métadonnées, sauvegarde. L'original
     n'est jamais modifié.
 
+    Les images sont retirées de toutes les pages (cf. `redact.remove_images`) :
+    leur contenu n'est pas analysé.
+
     `ner`/`ref` fournis, les annotations et les titres de signets passent par la
     détection ; les pièces jointes sont retirées dans tous les cas. Ces trois
     porteurs n'apparaissent jamais dans l'aperçu de revue, l'extraction ne
@@ -96,6 +99,7 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
             rects = rects_by_page.get(i, [])
             if rects:
                 redact.redact_page(page, rects)
+        redact.remove_images(doc, report)
         if ner is not None and ref is not None:
             redact.scrub_annotations(doc, ner, ref, report)
             redact.scrub_toc(doc, ner, ref, report)

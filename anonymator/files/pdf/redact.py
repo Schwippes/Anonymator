@@ -132,6 +132,31 @@ def scrub_toc(doc: "fitz.Document", ner, ref, report: AuditReport) -> None:
         doc.set_toc(toc)
 
 
+def remove_images(doc: "fitz.Document", report: AuditReport) -> int:
+    """Retire toutes les images des pages et renvoie leur nombre.
+
+    Une image n'est jamais lue : l'extraction ne voit que la couche texte, donc
+    une carte d'identité, une photo ou une signature collée dans une page de
+    texte sortait intacte d'un document présenté comme caviardé. Faute d'OCR
+    des images d'un PDF, on les retire toutes, logos compris : seul ce choix
+    garantit qu'aucune n'emporte de donnée. Le texte et les tracés de la page
+    ne sont pas touchés (rédaction limitée aux images)."""
+    removed = 0
+    for index, page in enumerate(doc, 1):
+        boxes = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
+        boxes = [b for b in boxes if not (b & page.rect).is_empty]
+        if not boxes:
+            continue
+        for box in boxes:
+            page.add_redact_annot(box, fill=False)
+            report.add("IMAGE", "Image", "", f"page {index}")
+        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE,
+                              graphics=fitz.PDF_REDACT_LINE_ART_NONE,
+                              text=fitz.PDF_REDACT_TEXT_NONE)
+        removed += len(boxes)
+    return removed
+
+
 def drop_embedded_files(doc: "fitz.Document", report: AuditReport) -> None:
     """Retire les pièces jointes embarquées.
 

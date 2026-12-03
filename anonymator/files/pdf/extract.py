@@ -32,6 +32,10 @@ def open_document(path: Path) -> "fitz.Document":
 
 SCAN_MIN_IMAGE_COVERAGE = 0.30   # part de la page couverte par des images
 SCAN_MAX_TEXT_CHARS = 200        # texte « faible » : tampon, numérotation ajoutée
+# Courbes de Bézier au-delà desquelles une page sans texte est tenue pour du
+# texte vectorisé (glyphes convertis en tracés) : « Jean Dupont » en compte
+# environ 70, un tableau ou un cadre aucun (traits et rectangles seulement).
+SCAN_MIN_VECTOR_CURVES = 40
 
 
 def _image_coverage(page: "fitz.Page") -> float:
@@ -48,13 +52,23 @@ def _image_coverage(page: "fitz.Page") -> float:
     return min(total / aire, 1.0)
 
 
+def _vector_curves(page: "fitz.Page") -> int:
+    """Nombre de courbes de Bézier dessinées sur la page."""
+    return sum(1 for path in page.get_drawings()
+               for item in path["items"] if item[0] == "c")
+
+
 def _is_scanned_page(page: "fitz.Page") -> bool:
-    """Page scannée : une image sans texte, ou une image couvrant une large part
-    de la page avec un texte faible (tampon ou numérotation ajoutés)."""
+    """Page sans texte exploitable : une image sans texte, une image couvrant
+    une large part de la page avec un texte faible (tampon ou numérotation
+    ajoutés), ou du texte vectorisé (glyphes dessinés, sans couche texte :
+    l'extraction n'y voit rien, le caviardage n'y touche pas)."""
     n_texte = len(page.get_text().strip())
     couverture = _image_coverage(page)
     if n_texte < MIN_CHARS_PER_PAGE:
-        return couverture > 0
+        # get_drawings n'est appelé que sur une page vide de texte : il peut
+        # être lent sur un plan ou un schéma chargé.
+        return couverture > 0 or _vector_curves(page) >= SCAN_MIN_VECTOR_CURVES
     return couverture >= SCAN_MIN_IMAGE_COVERAGE and n_texte < SCAN_MAX_TEXT_CHARS
 
 
@@ -73,9 +87,10 @@ def ensure_native(doc: "fitz.Document") -> None:
     if scannees:
         pages = ", ".join(str(p) for p in scannees)
         raise ScannedPdfNotSupported(
-            f"PDF mixte : page(s) {pages} scannée(s), sans texte exploitable. Leur contenu "
-            "ne serait pas masqué. Enregistrez ces pages en image et traitez-les avec "
-            "l'écran Image, ou fournissez un PDF entièrement texte.")
+            f"PDF mixte : page(s) {pages} scannée(s) ou en texte vectorisé, sans texte "
+            "exploitable. Leur contenu ne serait pas masqué. Enregistrez ces pages en "
+            "image et traitez-les avec l'écran Image, ou fournissez un PDF entièrement "
+            "texte.")
 
 
 def _block_is_vertical(block_words) -> bool:

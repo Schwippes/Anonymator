@@ -15,6 +15,7 @@ from anonymator.files.pdf.render import RENDER_ZOOM
 from anonymator.files.anonymize_file import FileResult
 from anonymator.core.pdf_review_session import PdfReviewSession
 from anonymator.ui.pdf_scan_worker import PdfScanWorker
+from anonymator.files.image.ocr import NullOcr
 from anonymator.ui.model_loader import ModelLoader
 from anonymator.ui.spatial_canvas import SpatialCanvas
 from anonymator.ui.colors import color_for
@@ -41,6 +42,11 @@ class PdfScreen(QWidget):
         self._busy = False
         self._degraded = False
         self._worker: PdfScanWorker | None = None
+        # Fournisseur du moteur OCR qui lit les images des pages. NullOcr par
+        # défaut, pour que l'écran reste instantané à construire ; la fenêtre
+        # principale y branche le vrai moteur (cf. main_window._ocr_provider).
+        self.ocr_provider = NullOcr
+        self._images_read = False
         self._png_cache: dict[int, bytes] = {}
 
         root = QVBoxLayout(self)
@@ -206,7 +212,7 @@ class PdfScreen(QWidget):
         # une construction lente affiche l'overlay, un échec remonte via `error`.
         loader = ModelLoader(NullNer()) if self._degraded else self.loader
         self._set_busy(True)
-        self._worker = PdfScanWorker(self.path, loader, self.ref)
+        self._worker = PdfScanWorker(self.path, loader, self.ref, self.ocr_provider)
         self._worker.scan_finished.connect(self._on_scanned)
         self._worker.error.connect(self._on_scan_error)
         self._worker.finished.connect(self._worker.deleteLater)
@@ -229,6 +235,7 @@ class PdfScreen(QWidget):
         QMessageBox.warning(self, "PDF non exploitable", msg)
 
     def _on_scanned(self, pages):
+        self._images_read = bool(self._worker and self._worker.images_read)
         self.session = PdfReviewSession(pages, self.ref)
         self._page_count = len(pages)
         self._set_busy(False)
@@ -362,7 +369,8 @@ class PdfScreen(QWidget):
         # traite à l'enregistrement et complète le même rapport.
         ner = NullNer() if self._degraded else self.loader.get()
         out = pdf_io.anonymize_pdf_redact(self.path, rects, out_dir, when,
-                                          ner=ner, ref=self.ref, report=report)
+                                          ner=ner, ref=self.ref, report=report,
+                                          remove_images=not self._images_read)
         return FileResult(out, report)
 
     def run_text(self, when: datetime | None = None) -> FileResult | None:
@@ -391,13 +399,21 @@ class PdfScreen(QWidget):
         confirm = QMessageBox.question(
             self, "Confirmer la rédaction",
             "La rédaction détruit définitivement les données sélectionnées "
-            "dans le PDF de sortie. Continuer ?")
+            "dans le PDF de sortie." + (
+                "" if self._images_read else
+                "\n\nLa lecture des images n'est pas disponible : les images du "
+                "PDF (photos, logos, signatures) seront retirées.")
+            + "\n\nContinuer ?")
         if confirm != QMessageBox.Yes:
             return
         res = self.run_redact()
         if res is not None:
-            QMessageBox.information(self, "PDF caviardé",
-                                    f"Fichier enregistré :\n{res.output_path}")
+            msg = f"Fichier enregistré :\n{res.output_path}"
+            n_images = sum(r["occurrences"] for r in res.report.to_rows()
+                           if r["type"] == "IMAGE")
+            if n_images:
+                msg += f"\n\n{n_images} image(s) retirée(s) du PDF."
+            QMessageBox.information(self, "PDF caviardé", msg)
 
     def _text_clicked(self):
         if not self.path:

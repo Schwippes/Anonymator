@@ -91,6 +91,7 @@ class MainWindow(QMainWindow):
                                         self.show_home,
                                         on_request_model=self._request_model)
         self.image_screen.ocr_provider = _ocr_provider
+        self.pdf_screen.ocr_provider = _ocr_provider
         self.settings_screen = SettingsScreen(self.ref, self.prefs,
                                               self._apply_prefs, self.show_home)
         self.rules_screen = RulesScreen(self.rules_path, self._apply_prefs, self.show_home)

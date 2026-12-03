@@ -67,13 +67,12 @@ def redact_page(page: "fitz.Page", rects: list[Rect]) -> None:
     _clear_widgets(page, boxes)
     for box in boxes:
         page.add_redact_annot(box, fill=(0, 0, 0))
-    images = getattr(fitz, "PDF_REDACT_IMAGE_REMOVE", None)
-    if images is None:
-        page.apply_redactions()
-    else:
-        # Une image incluse dans une zone caviardée est retirée, pas seulement
-        # recouverte : sinon le bitmap d'origine reste extractible du fichier.
-        page.apply_redactions(images=images)
+    # Les pixels d'image sous une zone caviardée sont effacés dans le bitmap
+    # lui-même, pas seulement recouverts : le bitmap d'origine n'est plus
+    # extractible du fichier. Le reste de l'image est conservé : depuis la
+    # lecture OCR des images, un nom lu dans une capture ne doit pas faire
+    # disparaître toute la capture.
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS)
 
 
 def scrub_annotations(doc: "fitz.Document", ner, ref,
@@ -130,6 +129,30 @@ def scrub_toc(doc: "fitz.Document", ner, ref, report: AuditReport) -> None:
         changed = True
     if changed:
         doc.set_toc(toc)
+
+
+def remove_images(doc: "fitz.Document", report: AuditReport) -> int:
+    """Retire toutes les images des pages et renvoie leur nombre.
+
+    Repli quand le moteur OCR manque à la build : les images n'ont pas été
+    lues, donc une carte d'identité ou une signature collée dans une page de
+    texte sortirait intacte d'un document présenté comme caviardé. On les
+    retire toutes, logos compris. Le texte et les tracés de la page ne sont
+    pas touchés (rédaction limitée aux images)."""
+    removed = 0
+    for index, page in enumerate(doc, 1):
+        boxes = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
+        boxes = [b for b in boxes if not (b & page.rect).is_empty]
+        if not boxes:
+            continue
+        for box in boxes:
+            page.add_redact_annot(box, fill=False)
+            report.add("IMAGE", "Image", "", f"page {index}")
+        page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE,
+                              graphics=fitz.PDF_REDACT_LINE_ART_NONE,
+                              text=fitz.PDF_REDACT_TEXT_NONE)
+        removed += len(boxes)
+    return removed
 
 
 def drop_embedded_files(doc: "fitz.Document", report: AuditReport) -> None:

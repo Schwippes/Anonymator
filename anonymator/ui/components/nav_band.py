@@ -8,8 +8,11 @@ class NavBand(QFrame):
     """Bandeau d'onglets : « Accueil » + onglet de l'écran actif (souligné).
 
     home_btn : retour accueil. active_btn : onglet non cliquable de l'écran courant.
-    Sur l'écran Accueil, passer title="Accueil"/icon="home" et on_home=None."""
-    def __init__(self, title: str, icon_name: str, on_home=None, parent=None):
+    Sur l'écran Accueil, passer title="Accueil"/icon="home" et on_home=None.
+    on_reset : si fourni, ajoute à droite un bouton « Remise à zéro »
+    (reset_btn) qui vide l'écran comme à l'ouverture de l'application."""
+    def __init__(self, title: str, icon_name: str, on_home=None, on_reset=None,
+                 parent=None):
         super().__init__(parent)
         self.setObjectName("NavBand")
         row = QHBoxLayout(self)
@@ -34,3 +37,13 @@ class NavBand(QFrame):
         if on_home is not None:
             row.addWidget(self.active_btn)
         row.addStretch()
+
+        self.reset_btn = None
+        if on_reset is not None:
+            self.reset_btn = QPushButton("  Remise à zéro")
+            self.reset_btn.setObjectName("tab")
+            self.reset_btn.setIcon(icon("reset", color("text_muted"), 18))
+            self.reset_btn.setCursor(Qt.PointingHandCursor)
+            self.reset_btn.setToolTip("Vider l'écran, comme à l'ouverture de l'application")
+            self.reset_btn.clicked.connect(on_reset)
+            row.addWidget(self.reset_btn)

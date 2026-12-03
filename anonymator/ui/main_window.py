@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QMainWindow, QStackedWidget
+from PySide6.QtWidgets import QMainWindow, QMessageBox, QStackedWidget
 from anonymator.referential import Referential
 from anonymator.ui.preferences import Preferences
 from anonymator.user_rules import UserRules
@@ -80,18 +80,10 @@ class MainWindow(QMainWindow):
                                on_download=self._request_model,
                                on_pdf=self.show_pdf, on_image=self.show_image,
                                on_rules=self.show_rules, on_about=self.show_about)
-        self.text_screen = TextScreen(self.ref, self.loader, self.prefs,
-                                      self.show_home, on_request_model=self._request_model)
-        self.file_screen = FileScreen(self.ref, self.loader, self.prefs,
-                                      self.show_home, on_text_review=self._review_text,
-                                      on_request_model=self._request_model)
-        self.pdf_screen = PdfScreen(self.ref, self.loader, self.prefs,
-                                    self.show_home, on_request_model=self._request_model)
-        self.image_screen = ImageScreen(self.ref, self.loader, self.prefs,
-                                        self.show_home,
-                                        on_request_model=self._request_model)
-        self.image_screen.ocr_provider = _ocr_provider
-        self.pdf_screen.ocr_provider = _ocr_provider
+        self.text_screen = self._new_text_screen()
+        self.file_screen = self._new_file_screen()
+        self.pdf_screen = self._new_pdf_screen()
+        self.image_screen = self._new_image_screen()
         self.settings_screen = SettingsScreen(self.ref, self.prefs,
                                               self._apply_prefs, self.show_home)
         self.rules_screen = RulesScreen(self.rules_path, self._apply_prefs, self.show_home)
@@ -102,6 +94,63 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(w)
 
         self.settings_screen.model_ready.connect(self._on_model_ready)
+
+    # ---------- écrans de travail (reconstruits par la remise à zéro) ----------
+    def _new_text_screen(self):
+        return TextScreen(self.ref, self.loader, self.prefs, self.show_home,
+                          on_request_model=self._request_model,
+                          on_reset=lambda: self.reset_screen("text_screen"))
+
+    def _new_file_screen(self):
+        return FileScreen(self.ref, self.loader, self.prefs, self.show_home,
+                          on_text_review=self._review_text,
+                          on_request_model=self._request_model,
+                          on_reset=lambda: self.reset_screen("file_screen"))
+
+    def _new_pdf_screen(self):
+        s = PdfScreen(self.ref, self.loader, self.prefs, self.show_home,
+                      on_request_model=self._request_model,
+                      on_reset=lambda: self.reset_screen("pdf_screen"))
+        s.ocr_provider = _ocr_provider
+        return s
+
+    def _new_image_screen(self):
+        s = ImageScreen(self.ref, self.loader, self.prefs, self.show_home,
+                        on_request_model=self._request_model,
+                        on_reset=lambda: self.reset_screen("image_screen"))
+        s.ocr_provider = _ocr_provider
+        return s
+
+    def reset_screen(self, attr: str, confirm: bool = True) -> bool:
+        """Remise à zéro : remplace l'écran par un écran neuf, comme à
+        l'ouverture de l'application. Reconstruire plutôt que vider champ par
+        champ garantit qu'aucun reste du document précédent (texte, entités,
+        chemin, aperçu) ne survit dans l'écran.
+
+        Refusée tant qu'un traitement tourne : le worker écrit dans l'écran à
+        sa fin. Renvoie True si l'écran a été remplacé."""
+        old = getattr(self, attr)
+        if old.is_busy():
+            return False
+        if confirm and not self._confirm_reset():
+            return False
+        new = getattr(self, "_new_" + attr)()
+        idx = self.stack.indexOf(old)
+        self.stack.insertWidget(idx, new)
+        setattr(self, attr, new)
+        if self.stack.currentWidget() is old:
+            self.stack.setCurrentWidget(new)
+        self.stack.removeWidget(old)
+        old.deleteLater()
+        return True
+
+    def _confirm_reset(self) -> bool:
+        r = QMessageBox.question(
+            self, "Remise à zéro",
+            "Vider cet écran ? Le document chargé et les résultats non "
+            "enregistrés seront effacés.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return r == QMessageBox.Yes
 
     def _build_ref(self):
         ref = Referential.load_default(overrides=self.prefs.entity_overrides)

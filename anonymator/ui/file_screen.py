@@ -34,6 +34,7 @@ from anonymator.ui.ooxml_scan_worker import OoxmlScanWorker
 from anonymator.ui.xlsx_scan_worker import XlsxScanWorker
 from anonymator.ui.components.perimetre_card import PerimetreCard
 from anonymator.files.ooxml import xml_parts
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 PAGE_SIZE = 20
 
@@ -44,11 +45,11 @@ _OVERRIDE_MARK = {MASK: "🔒 ", CLEAR: "🔓 "}
 
 def _fmt_int(n: int) -> str:
     return f"{n:,}".replace(",", " ")   # espace fine insécable
-from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
 class FileScreen(QWidget, WorkerOwnerMixin):
-    def __init__(self, ref, loader, prefs, on_back, on_text_review=None, on_request_model=None):
+    def __init__(self, ref, loader, prefs, on_back, on_text_review=None, on_request_model=None,
+                 on_reset=None):
         super().__init__()
         self.setObjectName("FileBg")
         self.setStyleSheet(f"#FileBg {{ background: {color('grid_bg')}; }}")
@@ -77,7 +78,8 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        root.addWidget(NavBand("Fichier", "folder", on_home=on_back))
+        self.nav = NavBand("Fichier", "folder", on_home=on_back, on_reset=on_reset)
+        root.addWidget(self.nav)
         root.addSpacing(14)   # laisse respirer le fond quadrillé au-dessus de la barre
 
         self.banner = ModelBanner(on_install=self._request_model)
@@ -517,8 +519,14 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         self._worker.error.connect(self._on_scan_error)
         self.start_worker("_worker", self._worker)
 
+    def is_busy(self) -> bool:
+        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
+        return self._busy
+
     def _set_busy(self, busy: bool):
         self._busy = busy
+        if self.nav.reset_btn is not None:
+            self.nav.reset_btn.setEnabled(not busy)
         self.btn_review.setEnabled(not busy)
         self.btn_run.setEnabled(not busy)
         self.btn_open.setEnabled(not busy)

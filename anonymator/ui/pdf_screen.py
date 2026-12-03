@@ -30,7 +30,8 @@ from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
 class PdfScreen(QWidget, WorkerOwnerMixin):
-    def __init__(self, ref, loader, prefs, on_back, on_request_model=None):
+    def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
+                 on_reset=None):
         super().__init__()
         self.setObjectName("PdfBg")
         self.setStyleSheet(f"#PdfBg {{ background: {color('grid_bg')}; }}")
@@ -53,7 +54,8 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        root.addWidget(NavBand("PDF", "scan", on_home=on_back))
+        self.nav = NavBand("PDF", "scan", on_home=on_back, on_reset=on_reset)
+        root.addWidget(self.nav)
         root.addSpacing(14)   # laisse respirer le fond quadrillé au-dessus de la barre
         self.banner = ModelBanner(on_install=self._request_model)
         root.addWidget(self.banner)
@@ -220,6 +222,8 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
 
     def _set_busy(self, busy: bool):
         self._busy = busy
+        if self.nav.reset_btn is not None:
+            self.nav.reset_btn.setEnabled(not busy)
         for b in (self.btn_review, self.btn_redact, self.btn_text, self.btn_open):
             b.setEnabled(not busy)
         if busy:
@@ -229,6 +233,10 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         else:
             self._overlay.hide()
             self.setCursor(Qt.ArrowCursor)
+
+    def is_busy(self) -> bool:
+        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
+        return self._busy
 
     def _on_scan_error(self, msg):
         self._set_busy(False)

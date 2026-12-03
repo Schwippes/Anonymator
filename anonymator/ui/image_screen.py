@@ -34,17 +34,18 @@ from anonymator.ui.image_scan_worker import ImageScanWorker
 from anonymator.ui.model_loader import ModelLoader
 from anonymator.ui.spatial_canvas import SpatialCanvas
 from anonymator.ui.theme import color
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 _FILTRE = "Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"
 
 # Une image est déjà en pixels : contrairement à une page PDF rendue à 2x, le
 # facteur entre coordonnées de scène et coordonnées source vaut 1.
 _ZOOM_SOURCE = 1.0
-from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
 class ImageScreen(QWidget, WorkerOwnerMixin):
-    def __init__(self, ref, loader, prefs, on_back, on_request_model=None):
+    def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
+                 on_reset=None):
         super().__init__()
         self.setObjectName("ImageBg")
         self.setStyleSheet(f"#ImageBg {{ background: {color('grid_bg')}; }}")
@@ -64,7 +65,8 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         root.addWidget(HeaderBand())
-        root.addWidget(NavBand("Image", "scan", on_home=on_back))
+        self.nav = NavBand("Image", "scan", on_home=on_back, on_reset=on_reset)
+        root.addWidget(self.nav)
         root.addSpacing(14)
         self.banner = ModelBanner(on_install=self._request_model)
         root.addWidget(self.banner)
@@ -212,6 +214,8 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
+        if self.nav.reset_btn is not None:
+            self.nav.reset_btn.setEnabled(not busy)
         for b in (self.btn_open, self.btn_review, self.btn_redact):
             b.setEnabled(not busy)
         if busy:
@@ -222,6 +226,10 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
         else:
             self._overlay.hide()
             self.setCursor(Qt.ArrowCursor)
+
+    def is_busy(self) -> bool:
+        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
+        return self._busy
 
     def _on_scan_error(self, msg: str) -> None:
         self._set_busy(False)

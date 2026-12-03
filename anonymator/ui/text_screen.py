@@ -24,20 +24,23 @@ from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
 class TextScreen(QWidget, WorkerOwnerMixin):
-    def __init__(self, ref, loader, prefs, on_back, on_request_model=None):
+    def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
+                 on_reset=None):
         super().__init__()
         self.ref, self.loader, self.prefs = ref, loader, prefs
         self.on_request_model = on_request_model
         self.session: ReviewSession | None = None
         self._worker: TextAnalyzeWorker | None = None
         self._degraded = False
+        self._busy = False
 
         self.setObjectName("TextBg")
         self.setStyleSheet(f"#TextBg {{ background: {color('grid_bg')}; }}")
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        root.addWidget(NavBand("Texte", "document", on_home=on_back))
+        self.nav = NavBand("Texte", "document", on_home=on_back, on_reset=on_reset)
+        root.addWidget(self.nav)
         self.banner = ModelBanner(on_install=self._request_model)
         root.addWidget(self.banner)
 
@@ -120,6 +123,9 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         QMessageBox.warning(self, "Erreur d'analyse", msg)
 
     def _set_busy(self, busy: bool, message: str = "⏳  Analyse en cours…"):
+        self._busy = busy
+        if self.nav.reset_btn is not None:
+            self.nav.reset_btn.setEnabled(not busy)
         if busy:
             self._overlay.setText(message)
             self._overlay.setGeometry(self.rect())
@@ -130,6 +136,10 @@ class TextScreen(QWidget, WorkerOwnerMixin):
             self.unsetCursor()
         self.btn_analyze.setEnabled(not busy)
         self.btn_apply.setEnabled(not busy)
+
+    def is_busy(self) -> bool:
+        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
+        return self._busy
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

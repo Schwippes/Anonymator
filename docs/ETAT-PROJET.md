@@ -49,6 +49,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | Invitation (facultative) à s'enregistrer | `v0.8.0` |
 | **Mode Image** (OCR embarqué + tracé manuel) + quatre correctifs de détection | `v0.9.0` (jamais diffusée) → **`v0.9.1`** |
 | Règles métier utilisateur, éclatement des Paramètres, refonte des écrans et du thème CAP | — |
+| Bouton « Remise à zéro » des écrans Texte, Fichier, PDF et Image (écran reconstruit à neuf) | — |
 | Build macOS Apple Silicon (workflow CI) | code sur `main`, **jamais exécuté** |
 | Landing page Cum'Anonyme (`html/index.html`) et doc utilisateur Notion | publiées |
 

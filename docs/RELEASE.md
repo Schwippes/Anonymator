@@ -142,6 +142,11 @@ moment du gel, version par version.
 Régénérer l'inventaire de l'environnement courant :
 `.venv/Scripts/python -m pip list --format=freeze`
 
+Pour reconstruire un environnement avec ces versions, `constraints.txt` fige la
+pile du relevé v0.8.0 (plus `rapidocr` 3.9.2) :
+`.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt`.
+Sans lui, PySide6/shiboken6 6.12 est tiré et la suite de tests plante au hasard.
+
 ## v0.9.1 — 2026-09-30
 
 Correctif de caviardage sur les images, **remplace la v0.9.0** (dont les archives

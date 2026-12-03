@@ -12,6 +12,8 @@ class Preferences:
     # Invitation à s'enregistrer : "pending" | "done" | "never"
     registration: str = "pending"
     launch_count: int = 0
+    # Pseudonymes numérotés ([PERSONNE_1]) plutôt qu'étiquette unique ([PERSONNE])
+    pseudonyms: bool = True
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -28,4 +30,5 @@ class Preferences:
                    entity_overrides=data.get("entity_overrides", {}),
                    ner_stoplist=data.get("ner_stoplist"),
                    registration=data.get("registration", "pending"),
-                   launch_count=data.get("launch_count", 0))
+                   launch_count=data.get("launch_count", 0),
+                   pseudonyms=data.get("pseudonyms", True))

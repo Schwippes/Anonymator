@@ -55,11 +55,12 @@ class ReviewSession:
                 out.append(e)
         return out
 
-    def masked_text(self, ref) -> str:
-        return apply_masking(self.text, self.retained(), ref)
+    def masked_text(self, ref, tagger=None) -> str:
+        return apply_masking(self.text, self.retained(), ref, tagger)
 
-    def report(self, ref) -> AuditReport:
+    def report(self, ref, tagger=None) -> AuditReport:
         rep = AuditReport()
         for e in self.retained():
-            rep.add(e.type, e.value, ref.tag_for(e.type), "texte")
+            tag = tagger.tag(e) if tagger is not None else ref.tag_for(e.type)
+            rep.add(e.type, e.value, tag, "texte")
         return rep

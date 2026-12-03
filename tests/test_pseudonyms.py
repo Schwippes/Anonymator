@@ -202,3 +202,14 @@ def test_find_existing_tags_in_source_text():
     t = PseudonymTable(Referential.load_default())
     assert t.find_tags("Déjà [PERSONNE_1] et ORG_2 ici") == ["[PERSONNE_1]", "ORG_2"]
     assert t.find_tags("Aucune balise") == []
+
+
+def test_review_session_masks_and_reports_with_tagger():
+    from anonymator.core.review_session import ReviewSession
+    t, ents = _table()
+    s = ReviewSession(DEMO, ents)
+    tagger = PseudonymTagger(t)
+    assert s.masked_text(t.ref, tagger).startswith("[PERSONNE_1] ([ORG_1])")
+    assert s.masked_text(t.ref).startswith("[PERSONNE] ([ORG])")
+    rep = s.report(t.ref, tagger)
+    assert rep._entries[("PERSON", "Claire Martin")]["tag"] == "[PERSONNE_1]"

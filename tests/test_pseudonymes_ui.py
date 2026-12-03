@@ -140,3 +140,66 @@ def test_fermeture_sans_table_ne_demande_rien(fenetre):
     with patch.object(fenetre, "_confirm_quit") as ask:
         fenetre.closeEvent(QCloseEvent())
     assert not ask.called
+
+
+# --- écran Fichier -------------------------------------------------------------
+
+def _fenetre_avec_ner(qtbot, tmp_path, mapping):
+    with patch("anonymator.ui.main_window.is_model_available", return_value=True):
+        w = MainWindow(loader=ModelLoader(FakeNer(mapping)),
+                       prefs_path=tmp_path / "p.json")
+        qtbot.addWidget(w)
+    w._confirm_quit = lambda: True
+    return w
+
+
+NOMS = {"Claire Martin": "PERSON", "Hugo Dupont": "PERSON"}
+
+
+def test_fichier_ecrit_des_pseudonymes_et_alimente_la_table(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    src = tmp_path / "note.txt"
+    src.write_text("Claire Martin écrit à Hugo Dupont.", encoding="utf-8")
+    fs = w.file_screen
+    fs.load_path(str(src))
+    res = fs.run()
+    assert res.output_path.read_text(encoding="utf-8") == "[PERSONNE_1] écrit à [PERSONNE_2]."
+    assert w.pseudonyms.source == "note.txt"
+    assert fs.nav.reply_btn.isVisibleTo(fs)
+    assert w.pseudonyms.restore("[PERSONNE_2]").text == "Hugo Dupont"
+
+
+def test_fichier_apres_revue_ecrit_des_pseudonymes(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    src = tmp_path / "contacts.csv"
+    src.write_text("nom;note\nClaire Martin;voir Hugo Dupont\n", encoding="utf-8")
+    fs = w.file_screen
+    fs.load_path(str(src))
+    fs.analyze()
+    qtbot.waitUntil(lambda: fs.session is not None, timeout=5000)
+    res = fs.run()
+    out = res.output_path.read_text(encoding="utf-8")
+    assert "[PERSONNE_1];voir [PERSONNE_2]" in out
+    assert fs.session.ref.tagger is None        # la session garde son référentiel
+
+
+def test_charger_un_fichier_efface_la_table(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    _analyser(w)
+    assert not w.pseudonyms.is_empty()
+    src = tmp_path / "autre.txt"; src.write_text("rien", encoding="utf-8")
+    w.file_screen.load_path(str(src))
+    assert w.pseudonyms.is_empty()
+
+
+def test_fichier_interrupteur_coupe_et_synchronise(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    w.file_screen.pseudo_switch.toggle.setChecked(False)
+    assert w.prefs.pseudonyms is False
+    assert not w.text_screen.pseudo_toggle.isChecked()
+    src = tmp_path / "note.txt"
+    src.write_text("Claire Martin écrit à Hugo Dupont.", encoding="utf-8")
+    w.file_screen.load_path(str(src))
+    res = w.file_screen.run()
+    assert res.output_path.read_text(encoding="utf-8") == "[PERSONNE] écrit à [PERSONNE]."
+    assert w.pseudonyms.is_empty()

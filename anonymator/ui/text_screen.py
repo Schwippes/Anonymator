@@ -22,6 +22,7 @@ from anonymator.ui.components.grid import paint_grid
 from anonymator.ui.theme import color
 from anonymator.ui.worker_owner import WorkerOwnerMixin
 from anonymator.pseudonyms import PseudonymTagger
+from anonymator.ui.components.pseudo_switch import PseudoSwitch
 
 TEXT_SOURCE = "Texte"
 
@@ -105,19 +106,14 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self.btn_copy = QPushButton("Copier"); self.btn_copy.setObjectName("ghost"); self.btn_copy.clicked.connect(self._copy)
         self.btn_export = QPushButton("Exporter .txt"); self.btn_export.setObjectName("ghost"); self.btn_export.clicked.connect(self._export)
         actions.addWidget(self.btn_analyze); actions.addWidget(self.btn_apply)
+        self.pseudo_switch = None
         self.pseudo_toggle = None
         if table is not None:
             actions.addSpacing(12)
-            self.pseudo_toggle = ToggleSwitch()
-            self.pseudo_toggle.setChecked(bool(getattr(prefs, "pseudonyms", True)))
-            self.pseudo_toggle.setToolTip(
-                "Activé : [PERSONNE_1], [PERSONNE_2]… et réponse d'IA retraduisible.\n"
-                "Désactivé : [PERSONNE] pour tous, comme avant.")
-            self.pseudo_toggle.toggled.connect(self._on_pseudo_toggled)
-            actions.addWidget(self.pseudo_toggle)
-            lbl = QLabel("Pseudonymes numérotés"); lbl.setStyleSheet(
-                f"color: {color('hero_text')}; font-weight: 600;")
-            actions.addWidget(lbl)
+            self.pseudo_switch = PseudoSwitch(bool(getattr(prefs, "pseudonyms", True)),
+                                              self._on_pseudo_toggled, on_dark=True)
+            self.pseudo_toggle = self.pseudo_switch.toggle
+            actions.addWidget(self.pseudo_switch)
         actions.addStretch()
         actions.addWidget(self.btn_copy); actions.addWidget(self.btn_export)
         content.addLayout(actions)

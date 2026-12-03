@@ -186,7 +186,7 @@ def apply_workbook(result: XlsxScanResult,
         value = _cell_text(cell)
         location = f"{title}!{cell.coordinate}"
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), location)
+            report.add(e.type, e.value, ref.tag_entity(e), location)
         result.originals[key] = cell.value
         cell.value = apply_masking(value, ents, ref)
     return report

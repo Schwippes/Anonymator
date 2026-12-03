@@ -21,6 +21,8 @@ class Referential:
         self._overrides = overrides or {}
         self._stoplist = stoplist or []
         self.user_rules = user_rules or self._seed_rules_from_stoplist()
+        # Étiqueteur optionnel (pseudonymes numérotés) : voir with_tagger.
+        self.tagger = None
 
     def _seed_rules_from_stoplist(self) -> UserRules:
         return UserRules([Rule("simple", t, "keep", True,
@@ -28,8 +30,25 @@ class Referential:
                           for t in self._stoplist])
 
     def with_user_rules(self, user_rules: UserRules) -> "Referential":
-        return Referential(list(self._by_code.values()),
-                           self._overrides, self._stoplist, user_rules)
+        out = Referential(list(self._by_code.values()),
+                          self._overrides, self._stoplist, user_rules)
+        out.tagger = self.tagger
+        return out
+
+    def with_tagger(self, tagger) -> "Referential":
+        """Copie qui écrit, pour chaque entité, l'étiquette donnée par `tagger`
+        (pseudonymes numérotés) au lieu de l'étiquette du type. Passer cette
+        copie à un écrivain de fichier suffit : tous passent par tag_entity."""
+        out = Referential(list(self._by_code.values()),
+                          self._overrides, self._stoplist, self.user_rules)
+        out.tagger = tagger
+        return out
+
+    def tag_entity(self, e) -> str:
+        """Étiquette écrite à la place de l'entité `e`."""
+        if self.tagger is not None:
+            return self.tagger.tag(e)
+        return self.tag_for(e.type)
 
     @classmethod
     def load_default(cls, overrides: dict[str, bool] | None = None) -> "Referential":

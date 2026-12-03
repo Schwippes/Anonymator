@@ -117,7 +117,11 @@ class MainWindow(QMainWindow):
         return FileScreen(self.ref, self.loader, self.prefs, self.show_home,
                           on_text_review=self._review_text,
                           on_request_model=self._request_model,
-                          on_reset=lambda: self.reset_screen("file_screen"))
+                          on_reset=lambda: self.reset_screen("file_screen"),
+                          table=self.pseudonyms, on_reply=self.show_reply,
+                          on_table_changed=lambda: self.table_changed("file_screen"),
+                          on_prefs_changed=self._save_prefs,
+                          on_new_document=self.clear_pseudonyms)
 
     def _new_pdf_screen(self):
         s = PdfScreen(self.ref, self.loader, self.prefs, self.show_home,
@@ -201,7 +205,13 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(target or self.home)
 
     def _save_prefs(self):
+        """Interrupteur « Pseudonymes numérotés » basculé sur un écran : on
+        l'enregistre et les autres écrans suivent."""
         self.prefs.save(self.prefs_path)
+        for attr in ("text_screen", "file_screen", "pdf_screen"):
+            sw = getattr(getattr(self, attr, None), "pseudo_switch", None)
+            if sw is not None:
+                sw.set_checked_silently(self.prefs.pseudonyms)
 
     def _confirm_quit(self) -> bool:
         n = len(self.pseudonyms.entries())

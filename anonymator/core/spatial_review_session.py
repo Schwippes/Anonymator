@@ -180,7 +180,7 @@ class SpatialReviewSession:
         for i, occ in enumerate(self._occs):
             if self._occ_retained(i):
                 rep.add(occ.entity.type, occ.entity.value,
-                        self.ref.tag_for(occ.entity.type), f"page {occ.page + 1}")
+                        self.ref.tag_entity(occ.entity), f"page {occ.page + 1}")
         for page, rects in self._manual.items():
             for _r in rects:
                 rep.add(_MANUAL_TYPE, "(zone manuelle)", _MANUAL_TAG,

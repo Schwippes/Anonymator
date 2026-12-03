@@ -64,6 +64,6 @@ class ReviewSession:
     def report(self, ref, tagger=None) -> AuditReport:
         rep = AuditReport()
         for e in self.retained():
-            tag = tagger.tag(e) if tagger is not None else ref.tag_for(e.type)
+            tag = tagger.tag(e) if tagger is not None else ref.tag_entity(e)
             rep.add(e.type, e.value, tag, "texte")
         return rep

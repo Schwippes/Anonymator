@@ -86,18 +86,19 @@ tests `tests/test_preferences*.py` (existant ou nouveau `tests/test_pseudonyms_p
 - [x] Tests : analyse simulée (appeler `_on_analyzed` avec des entités) → `[PERSONNE_1]` dans la sortie ;
   interrupteur coupé → `[PERSONNE]` ; seconde analyse garde les numéros ; fusion via le combo. Commit.
 
-### Tâche 5 : écran Fichier (txt, csv, xlsx, docx, pptx)
+### Tâche 5 : écran Fichier (txt, csv, xlsx, docx, pptx) — FAIT
 
 **Fichiers :** `anonymator/files/anonymize_file.py`, `xlsx_io.py`, `ooxml/run_remap.py`, `ooxml/docx_io.py`,
 `ooxml/pptx_io.py`, sessions `core/*review_session.py`, `ui/file_screen.py`, `ui/file_anonymize_worker.py`
 et leurs tests.
 
-- [ ] Propager `tagger=None` de l'écran jusqu'à chaque appel `apply_masking` / `run_remap.apply` /
-  `report.add` (le rapport reçoit `tagger.tag(e)`).
-- [ ] Chargement d'un fichier : `table.clear()`, `table.source = <nom du fichier>` ; fin de scan :
-  `table.bind(...)` dans l'ordre du document (par clé de cellule / unité, puis offset).
-- [ ] Commentaires, en-têtes, métadonnées vus à l'export seulement : `tag()` les ajoute à la table.
-- [ ] Tests : docx (balise dans le premier run, mise en forme gardée), xlsx, csv, txt avec numéros
+- [x] Plutôt que propager un paramètre dans chaque écrivain : `Referential.with_tagger(tagger)` rend une
+  copie, et tous les écrivains passent par `ref.tag_entity(e)` (ex-`ref.tag_for(e.type)`).
+- [x] Chargement d'un fichier : la table est vidée. Les numéros sont donnés à l'écriture, dans l'ordre du
+  document (`apply_masking` et `run_remap` calculent les étiquettes de gauche à droite) ; `source` = nom du
+  fichier. La liste latérale de la revue reste par type/valeur (pas de vue par pseudonyme dans ce lot).
+- [x] Commentaires, en-têtes, métadonnées vus à l'export seulement : `tag()` les ajoute à la table.
+- [x] Tests : docx (balise dans le premier run, mise en forme gardée), xlsx, csv, txt avec numéros
   cohérents entre cellules ; sans tagger, sorties identiques. Commit.
 
 ### Tâche 6 : PDF

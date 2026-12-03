@@ -95,7 +95,7 @@ def scrub_annotations(doc: "fitz.Document", ner, ref,
                 ents = [e for e in detect(content, ner, ref) if e.confirmed]
                 if ents:
                     for e in ents:
-                        report.add(e.type, e.value, ref.tag_for(e.type),
+                        report.add(e.type, e.value, ref.tag_entity(e),
                                    f"page {index} / Annotation")
                     changes["content"] = apply_masking(content, ents, ref)
             if author.strip():
@@ -124,7 +124,7 @@ def scrub_toc(doc: "fitz.Document", ner, ref, report: AuditReport) -> None:
         if not ents:
             continue
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), "Signet")
+            report.add(e.type, e.value, ref.tag_entity(e), "Signet")
         entry[1] = apply_masking(title, ents, ref)
         changed = True
     if changed:

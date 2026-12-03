@@ -53,7 +53,7 @@ def anonymize_pdf_text(path: Path, ner: NerDetector, ref: Referential,
     ents = [e for e in detect_long(text, ner, ref) if e.confirmed]
     report = AuditReport()
     for e in ents:
-        report.add(e.type, e.value, ref.tag_for(e.type), "pdf")
+        report.add(e.type, e.value, ref.tag_entity(e), "pdf")
     masked = apply_masking(text, ents, ref)
     out = anonymized_path(path.with_suffix(".txt"), output_dir, when)
     txt_io.write_text(masked, "utf-8", out)
@@ -76,7 +76,7 @@ def anonymize_pdf_text_from_session(path: Path, session, output_dir: Path,
     for page_index, text in session.page_texts():
         ents = ents_by_page.get(page_index, [])
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), f"page {page_index + 1}")
+            report.add(e.type, e.value, ref.tag_entity(e), f"page {page_index + 1}")
         parts.append(apply_masking(text, ents, ref))
     masked = "\n\n".join(parts)
     out = anonymized_path(path.with_suffix(".txt"), output_dir, when)

@@ -101,19 +101,22 @@ et leurs tests.
 - [x] Tests : docx (balise dans le premier run, mise en forme gardée), xlsx, csv, txt avec numéros
   cohérents entre cellules ; sans tagger, sorties identiques. Commit.
 
-### Tâche 6 : PDF
+### Tâche 6 : PDF — FAIT
 
 **Fichiers :** `anonymator/files/pdf/redact.py`, `pdf_io.py`, `core/spatial_review_session.py`,
 `ui/pdf_screen.py`, tests PDF.
 
-- [ ] `redact_page(page, rects, labels=None)` : avec libellé, `add_redact_annot(box, text=label,
+- [x] `redact_page(page, rects, labels=None)` : avec libellé, `add_redact_annot(box, text=label,
   fontname="helv", fontsize=fs, fill=(0.93, 0.95, 0.97), text_color=(0, 0, 0),
   align=fitz.TEXT_ALIGN_CENTER)` ; ajustement par `fitz.get_text_length` : taille de ligne → jusqu'à 6 pt
   → `table.short_tag(e)` → zone grise sans texte (comptée au rapport).
-- [ ] Entité sur plusieurs rectangles : balise dans le premier seulement. Rectangles manuels : noirs.
-- [ ] Chargement d'un PDF : `table.clear()`, `source` = nom ; `bind` à la fin du scan.
-- [ ] Tests : `page.get_text()` après caviardage contient `[PERSONNE_1]` et plus le nom ; zone étroite →
+- [x] Entité sur plusieurs rectangles : balise dans le premier seulement. Rectangles manuels : noirs.
+- [x] Chargement d'un PDF : `table.clear()`, `source` = nom ; `bind` à la fin du scan.
+- [x] Tests : `page.get_text()` après caviardage contient `[PERSONNE_1]` et plus le nom ; zone étroite →
   `P1` ; zone minuscule → rien ; nom absent des octets du fichier. Commit.
+
+Ajout en cours de route : les rectangles d'une même ligne (un par mot) sont réunis avant d'écrire la
+balise (`_join_line_rects`), sinon « [PERSONNE_1] » ne tenait jamais dans « Claire ».
 
 ### Tâche 7 : documentation et version
 

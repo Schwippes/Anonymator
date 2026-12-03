@@ -57,22 +57,72 @@ def _clear_widgets(page: "fitz.Page", boxes: list["fitz.Rect"]) -> int:
     return cleared
 
 
-def redact_page(page: "fitz.Page", rects: list[Rect]) -> None:
+# Pseudonymes écrits dans les zones : fond clair, texte noir, police Helvetica.
+_LABEL_FILL = (0.93, 0.95, 0.97)
+_LABEL_FONT = "helv"
+_MIN_FONT = 6.0
+# Libellé d'une zone tracée à la main : reste noire, même en mode pseudonymes.
+BLACK = "noir"
+
+
+def _fit_font(text: str, box: "fitz.Rect") -> float | None:
+    """Plus grande taille (≤ celle de la ligne, ≥ 6 pt) à laquelle `text` tient
+    dans `box`, ou None. PyMuPDF n'écrit rien, sans erreur, quand le texte
+    déborde : la mesure doit précéder."""
+    fs = min(box.height / 1.25, 12.0)
+    while fs >= _MIN_FONT:
+        if fitz.get_text_length(text, fontname=_LABEL_FONT, fontsize=fs) <= box.width - 1:
+            return fs
+        fs -= 0.5
+    return None
+
+
+def redact_page(page: "fitz.Page", rects: list[Rect], labels=None) -> int:
     """Marque chaque rectangle pour rédaction puis applique — destruction réelle
     du texte dans le flux du PDF (pas un simple masque visuel).
+
+    `labels` (pseudonymes) : une entrée par rectangle, `None` ou
+    `(balise, forme_courte)` où `forme_courte` est un appelable (la table ne
+    retient une forme courte que si elle est réellement écrite). Avec un
+    libellé, la zone est claire et porte la balise ; à défaut de place, police
+    réduite, puis forme courte, puis zone sans texte. Sans `labels`, zones
+    noires comme avant. Renvoie le nombre de libellés qui n'ont pas tenu.
 
     Les champs de formulaire visés sont vidés avant : `apply_redactions` ne
     touche pas à leur valeur, qui vit hors du flux de page."""
     boxes = [fitz.Rect(*r) for r in rects]
     _clear_widgets(page, boxes)
-    for box in boxes:
-        page.add_redact_annot(box, fill=(0, 0, 0))
+    dropped = 0
+    for i, box in enumerate(boxes):
+        label = labels[i] if labels is not None and i < len(labels) else None
+        if labels is None:
+            page.add_redact_annot(box, fill=(0, 0, 0))
+            continue
+        if label == BLACK:
+            page.add_redact_annot(box, fill=(0, 0, 0))
+            continue
+        if label is None:
+            page.add_redact_annot(box, fill=_LABEL_FILL)
+            continue
+        full, short = label
+        text, fs = full, _fit_font(full, box)
+        if fs is None:
+            text = short()
+            fs = _fit_font(text, box)
+        if fs is None:
+            dropped += 1
+            page.add_redact_annot(box, fill=_LABEL_FILL)
+            continue
+        page.add_redact_annot(box, text=text, fontname=_LABEL_FONT, fontsize=fs,
+                              fill=_LABEL_FILL, text_color=(0, 0, 0),
+                              align=fitz.TEXT_ALIGN_CENTER)
     # Les pixels d'image sous une zone caviardée sont effacés dans le bitmap
     # lui-même, pas seulement recouverts : le bitmap d'origine n'est plus
     # extractible du fichier. Le reste de l'image est conservé : depuis la
     # lecture OCR des images, un nom lu dans une capture ne doit pas faire
     # disparaître toute la capture.
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS)
+    return dropped
 
 
 def scrub_annotations(doc: "fitz.Document", ner, ref,

@@ -126,7 +126,11 @@ class MainWindow(QMainWindow):
     def _new_pdf_screen(self):
         s = PdfScreen(self.ref, self.loader, self.prefs, self.show_home,
                       on_request_model=self._request_model,
-                      on_reset=lambda: self.reset_screen("pdf_screen"))
+                      on_reset=lambda: self.reset_screen("pdf_screen"),
+                      table=self.pseudonyms, on_reply=self.show_reply,
+                      on_table_changed=lambda: self.table_changed("pdf_screen"),
+                      on_prefs_changed=self._save_prefs,
+                      on_new_document=self.clear_pseudonyms)
         s.ocr_provider = _ocr_provider
         return s
 

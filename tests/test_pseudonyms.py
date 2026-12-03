@@ -213,3 +213,15 @@ def test_review_session_masks_and_reports_with_tagger():
     assert s.masked_text(t.ref).startswith("[PERSONNE] ([ORG])")
     rep = s.report(t.ref, tagger)
     assert rep._entries[("PERSON", "Claire Martin")]["tag"] == "[PERSONNE_1]"
+
+
+def test_restore_reports_spans_of_real_names():
+    t, _ = _table()
+    r = t.restore("Voir [PERSONNE_3] puis [PERSONNE_1].")
+    assert [r.text[a:b] for a, b, _ in r.spans] == ["Martin", "Claire Martin"]
+    assert [k for _, _, k in r.spans] == ["PERSON", "PERSON"]
+
+
+def test_entries_follow_referential_order():
+    t, _ = _table()
+    assert [e.type for e in t.entries()][:4] == ["PERSON"] * 4

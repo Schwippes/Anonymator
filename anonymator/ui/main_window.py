@@ -18,6 +18,8 @@ from anonymator.ui.image_screen import ImageScreen
 from anonymator.ui.settings_screen import SettingsScreen
 from anonymator.ui.rules_screen import RulesScreen
 from anonymator.ui.about_screen import AboutScreen
+from anonymator.ui.reply_screen import ReplyScreen
+from anonymator.pseudonyms import PseudonymTable
 from anonymator.core.model_status import is_model_available
 from anonymator.ui import registration
 
@@ -59,6 +61,10 @@ class MainWindow(QMainWindow):
         self.rules_path = prefs_path.parent / "user_rules.json"
         self.ref = self._build_ref()
         self.loader = loader or ModelLoader()
+        # Table des pseudonymes : une seule pour l'application, celle du dernier
+        # document traité. En mémoire seulement, jamais enregistrée.
+        self.pseudonyms = PseudonymTable(self.ref)
+        self._table_owner: str | None = None
 
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -88,10 +94,13 @@ class MainWindow(QMainWindow):
                                               self._apply_prefs, self.show_home)
         self.rules_screen = RulesScreen(self.rules_path, self._apply_prefs, self.show_home)
         self.about_screen = AboutScreen(self.show_home)
+        self.reply_screen = ReplyScreen(self.pseudonyms, self.show_home,
+                                        on_back=self._back_to_document)
         for w in (self.home, self.text_screen, self.file_screen,
                   self.pdf_screen, self.image_screen, self.settings_screen,
-                  self.rules_screen, self.about_screen):
+                  self.rules_screen, self.about_screen, self.reply_screen):
             self.stack.addWidget(w)
+        self.table_changed()
 
         self.settings_screen.model_ready.connect(self._on_model_ready)
 
@@ -99,7 +108,10 @@ class MainWindow(QMainWindow):
     def _new_text_screen(self):
         return TextScreen(self.ref, self.loader, self.prefs, self.show_home,
                           on_request_model=self._request_model,
-                          on_reset=lambda: self.reset_screen("text_screen"))
+                          on_reset=lambda: self.reset_screen("text_screen"),
+                          table=self.pseudonyms, on_reply=self.show_reply,
+                          on_table_changed=lambda: self.table_changed("text_screen"),
+                          on_prefs_changed=self._save_prefs)
 
     def _new_file_screen(self):
         return FileScreen(self.ref, self.loader, self.prefs, self.show_home,
@@ -134,6 +146,7 @@ class MainWindow(QMainWindow):
             return False
         if confirm and not self._confirm_reset():
             return False
+        self.clear_pseudonyms()
         new = getattr(self, "_new_" + attr)()
         idx = self.stack.indexOf(old)
         self.stack.insertWidget(idx, new)
@@ -145,10 +158,58 @@ class MainWindow(QMainWindow):
         return True
 
     def _confirm_reset(self) -> bool:
+        msg = ("Vider cet écran ? Le document chargé et les résultats non "
+               "enregistrés seront effacés.")
+        n = len(self.pseudonyms.entries())
+        if n:
+            msg += (f"\n\nLa table des {n} pseudonymes sera aussi effacée : une "
+                    "réponse d'IA reçue ensuite ne pourra plus être retraduite.")
+        r = QMessageBox.question(self, "Remise à zéro", msg,
+                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return r == QMessageBox.Yes
+
+    # ---------- table des pseudonymes ----------
+    def table_changed(self, owner: str | None = None) -> None:
+        """Un écran a (re)construit la table : bandeaux et page Réponse à jour."""
+        if owner is not None:
+            self._table_owner = owner
+        info = None
+        if not self.pseudonyms.is_empty():
+            n = len(self.pseudonyms.entries())
+            info = (f"{n} pseudonyme{'s' if n > 1 else ''} · "
+                    f"{self.pseudonyms.source or 'document'}")
+        for attr in ("text_screen", "file_screen", "pdf_screen"):
+            nav = getattr(getattr(self, attr, None), "nav", None)
+            if nav is not None:
+                nav.set_table_info(info)
+        if hasattr(self, "reply_screen"):
+            self.reply_screen.refresh()
+
+    def clear_pseudonyms(self) -> None:
+        self.pseudonyms.clear()
+        self._table_owner = None
+        if hasattr(self, "reply_screen"):
+            self.reply_screen.clear()
+        self.table_changed()
+
+    def show_reply(self):
+        self.reply_screen.refresh()
+        self.stack.setCurrentWidget(self.reply_screen)
+
+    def _back_to_document(self):
+        target = getattr(self, self._table_owner, None) if self._table_owner else None
+        self.stack.setCurrentWidget(target or self.home)
+
+    def _save_prefs(self):
+        self.prefs.save(self.prefs_path)
+
+    def _confirm_quit(self) -> bool:
+        n = len(self.pseudonyms.entries())
         r = QMessageBox.question(
-            self, "Remise à zéro",
-            "Vider cet écran ? Le document chargé et les résultats non "
-            "enregistrés seront effacés.",
+            self, "Quitter",
+            f"Une table de pseudonymes est en cours ({n} entrées). Elle n'est "
+            "jamais enregistrée : en quittant, vous ne pourrez plus remettre les "
+            "vrais noms dans une réponse de l'IA.\n\nQuitter et l'effacer ?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         return r == QMessageBox.Yes
 
@@ -210,12 +271,17 @@ class MainWindow(QMainWindow):
         self.image_screen.hide_degraded()
 
     def closeEvent(self, event):
+        if not self.pseudonyms.is_empty() and not self._confirm_quit():
+            event.ignore()
+            return
+        self.clear_pseudonyms()
         # SettingsScreen est un enfant du QStackedWidget : son closeEvent ne se
         # déclenche pas ici → on arrête explicitement un éventuel téléchargement.
         self.settings_screen.stop_download()
         super().closeEvent(event)
 
     def _review_text(self, text: str):
+        self.pseudonyms.source = None     # nouveau document pour l'écran Texte
         self.text_screen.input.setPlainText(text)
         self.stack.setCurrentWidget(self.text_screen)
         self.text_screen.analyze()

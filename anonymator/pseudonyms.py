@@ -47,6 +47,8 @@ class RestoreResult:
     replaced: int = 0
     tolerated: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
+    # (début, fin, type) de chaque vrai nom remis, dans `text`
+    spans: list[tuple[int, int, str]] = field(default_factory=list)
 
 
 def _key(etype: str, value: str) -> str:
@@ -87,7 +89,10 @@ class PseudonymTable:
 
     # --- lecture ---
     def entries(self) -> list[Entry]:
-        return sorted(self._entries, key=lambda e: (e.type, e.number or 0))
+        """Entrées dans l'ordre du référentiel (personnes d'abord), puis par numéro."""
+        rank = {code: i for i, code in enumerate(self._labels)}
+        return sorted(self._entries,
+                      key=lambda e: (rank.get(e.type, len(rank)), e.number or 0))
 
     def entry_for(self, e: Entity) -> Entry | None:
         return self._by_key.get((e.type, _key(e.type, e.value)))
@@ -233,11 +238,19 @@ class PseudonymTable:
                 return code
         return None
 
+    def tag_spans(self, text: str) -> list[tuple[int, int, str | None]]:
+        """(début, fin, type) de chaque balise numérotée du texte."""
+        out = []
+        for m in self._tag_re.finditer(text):
+            if m.group("bn") or m.group("un"):
+                code = self._code_for_label(m.group("bl") or m.group("ul"))
+                out.append((m.start(), m.end(), code))
+        return out
+
     def find_tags(self, text: str) -> list[str]:
         """Balises numérotées déjà présentes dans un texte (texte d'origine
         déjà pseudonymisé : à signaler avant d'analyser)."""
-        return [m.group(0) for m in self._tag_re.finditer(text)
-                if m.group("bn") or m.group("un")]
+        return [text[a:b] for a, b, _ in self.tag_spans(text)]
 
     def restore(self, text: str) -> RestoreResult:
         result = RestoreResult(text)
@@ -250,27 +263,35 @@ class PseudonymTable:
                 + "|".join(re.escape(s) for s in shorts) + r")\b",
                 re.IGNORECASE)
 
-        def repl(m: re.Match) -> str:
+        def resolve(m: re.Match) -> Entry | None:
             raw = m.group(0)
             if m.groupdict().get("sh"):
-                if raw not in self._short_emitted:      # casse différente
+                entry = self._short_emitted.get(raw)    # casse différente : inconnue
+                if entry is None:
                     result.unknown.append(raw)
-                    return raw
-                result.replaced += 1
-                return self._short_emitted[raw].canonical
+                return entry
             label = m.group("bl") or m.group("ul")
             number = m.group("bn") or m.group("un")
             code = self._code_for_label(label)
             entry = numbered.get((code, int(number))) if number else None
             if entry is None:
                 result.unknown.append(raw)
-                return raw
-            result.replaced += 1
-            if raw != f"[{self._labels[code]}_{number}]":
+            elif raw != f"[{self._labels[code]}_{number}]":
                 result.tolerated.append(raw)
-            return entry.canonical
+            return entry
 
-        result.text = pattern.sub(repl, text)
+        parts, pos, out_len = [], 0, 0
+        for m in pattern.finditer(text):
+            parts.append(text[pos:m.start()]); out_len += m.start() - pos
+            entry = resolve(m)
+            piece = m.group(0) if entry is None else entry.canonical
+            if entry is not None:
+                result.replaced += 1
+                result.spans.append((out_len, out_len + len(piece), entry.type))
+            parts.append(piece); out_len += len(piece)
+            pos = m.end()
+        parts.append(text[pos:])
+        result.text = "".join(parts)
         return result
 
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                QTextEdit, QLabel, QFileDialog, QApplication,
-                               QScrollArea, QMessageBox)
+                               QScrollArea, QMessageBox, QFrame, QComboBox)
 from PySide6.QtGui import QTextCharFormat, QColor, QTextCursor
 from PySide6.QtCore import Qt
 from anonymator.core.review_session import ReviewSession
@@ -21,14 +21,23 @@ from anonymator.ui.components.banner import ModelBanner
 from anonymator.ui.components.grid import paint_grid
 from anonymator.ui.theme import color
 from anonymator.ui.worker_owner import WorkerOwnerMixin
+from anonymator.pseudonyms import PseudonymTagger
+
+TEXT_SOURCE = "Texte"
 
 
 class TextScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
-                 on_reset=None):
+                 on_reset=None, table=None, on_reply=None,
+                 on_table_changed=None, on_prefs_changed=None):
         super().__init__()
         self.ref, self.loader, self.prefs = ref, loader, prefs
         self.on_request_model = on_request_model
+        # Table des pseudonymes partagée (fournie par la fenêtre) ; sans elle,
+        # l'écran garde l'étiquette unique [PERSONNE].
+        self.table = table
+        self.on_table_changed = on_table_changed
+        self.on_prefs_changed = on_prefs_changed
         self.session: ReviewSession | None = None
         self._worker: TextAnalyzeWorker | None = None
         self._degraded = False
@@ -39,7 +48,8 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        self.nav = NavBand("Texte", "document", on_home=on_back, on_reset=on_reset)
+        self.nav = NavBand("Texte", "document", on_home=on_back, on_reset=on_reset,
+                           on_reply=on_reply if table is not None else None)
         root.addWidget(self.nav)
         self.banner = ModelBanner(on_install=self._request_model)
         root.addWidget(self.banner)
@@ -65,11 +75,16 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self.input = QTextEdit()
         in_card.body.addWidget(self.input)
         out_card = Card("shield", "Résultat anonymisé")
+        self.tag_warning = QLabel()
+        self.tag_warning.setWordWrap(True)
+        self.tag_warning.setStyleSheet("color:#9a031e; font-size:12px;")
+        self.tag_warning.hide()
+        out_card.body.addWidget(self.tag_warning)
         self.output = QTextEdit(); self.output.setReadOnly(True)
         out_card.body.addWidget(self.output)
         left.addWidget(in_card); left.addWidget(out_card)
 
-        ent_card = Card("shield", "Entités détectées")
+        self.ent_card = ent_card = Card("shield", "Entités détectées")
         self.entity_area = QScrollArea(); self.entity_area.setWidgetResizable(True)
         self.entity_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._entity_host = QWidget(); self._entity_layout = QVBoxLayout(self._entity_host)
@@ -89,7 +104,21 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self.btn_apply.clicked.connect(self.apply)
         self.btn_copy = QPushButton("Copier"); self.btn_copy.setObjectName("ghost"); self.btn_copy.clicked.connect(self._copy)
         self.btn_export = QPushButton("Exporter .txt"); self.btn_export.setObjectName("ghost"); self.btn_export.clicked.connect(self._export)
-        actions.addWidget(self.btn_analyze); actions.addWidget(self.btn_apply); actions.addStretch()
+        actions.addWidget(self.btn_analyze); actions.addWidget(self.btn_apply)
+        self.pseudo_toggle = None
+        if table is not None:
+            actions.addSpacing(12)
+            self.pseudo_toggle = ToggleSwitch()
+            self.pseudo_toggle.setChecked(bool(getattr(prefs, "pseudonyms", True)))
+            self.pseudo_toggle.setToolTip(
+                "Activé : [PERSONNE_1], [PERSONNE_2]… et réponse d'IA retraduisible.\n"
+                "Désactivé : [PERSONNE] pour tous, comme avant.")
+            self.pseudo_toggle.toggled.connect(self._on_pseudo_toggled)
+            actions.addWidget(self.pseudo_toggle)
+            lbl = QLabel("Pseudonymes numérotés"); lbl.setStyleSheet(
+                f"color: {color('hero_text')}; font-weight: 600;")
+            actions.addWidget(lbl)
+        actions.addStretch()
         actions.addWidget(self.btn_copy); actions.addWidget(self.btn_export)
         content.addLayout(actions)
         root.addLayout(content, 1)
@@ -115,6 +144,7 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def _on_analyzed(self, text, ents):
         self.session = ReviewSession(text, ents)
         self.banner.setVisible(self._degraded)
+        self._bind_table()
         self._refresh_entities(); self._highlight(); self._refresh_stats()
         self._set_busy(False)
 
@@ -149,6 +179,128 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def paintEvent(self, _event):
         paint_grid(self)
 
+    # ---------- pseudonymes ----------
+    def pseudonyms_on(self) -> bool:
+        return (self.table is not None and self.pseudo_toggle is not None
+                and self.pseudo_toggle.isChecked())
+
+    def _bind_table(self):
+        """Range les entités de l'analyse dans la table. Relancer « Analyser »
+        sur l'écran Texte garde la table (les numéros restent) ; venir d'un
+        autre document la vide d'abord."""
+        self.tag_warning.hide()
+        if not self.pseudonyms_on() or self.session is None:
+            return
+        if self.table.source != TEXT_SOURCE:
+            self.table.clear()
+        self.table.bind(sorted(self.session.entities(), key=lambda e: e.start))
+        self.table.source = TEXT_SOURCE
+        found = self.table.find_tags(self.session.text)
+        if found:
+            self.tag_warning.setText(
+                "⚠ Le texte contient déjà des balises numérotées ("
+                + ", ".join(dict.fromkeys(found[:5]))
+                + ") : la remise des vrais noms pourrait les confondre.")
+            self.tag_warning.show()
+        self._notify_table()
+
+    def _notify_table(self):
+        if self.on_table_changed is not None:
+            self.on_table_changed()
+
+    def _on_pseudo_toggled(self, on: bool):
+        self.prefs.pseudonyms = on
+        if self.on_prefs_changed is not None:
+            self.on_prefs_changed()
+        if on:
+            self._bind_table()
+        else:
+            self.tag_warning.hide()
+        self._refresh_entities(); self._refresh_stats()
+        if self.output.toPlainText():
+            self.apply()
+
+    def _tagger(self):
+        return PseudonymTagger(self.table) if self.pseudonyms_on() else None
+
+    def _entry_rows(self):
+        """[(entrée, indices des entités de la session)] dans l'ordre des numéros."""
+        groups = {}
+        for i, e in enumerate(self.session.entities()):
+            entry = self.table.entry_for(e)
+            if entry is not None:
+                groups.setdefault(id(entry), (entry, []))[1].append(i)
+        return sorted(groups.values(), key=lambda g: (g[0].type, g[0].number or 0))
+
+    def _refresh_table_rows(self):
+        ents = self.session.entities()
+        for entry, idxs in self._entry_rows():
+            row = QFrame()
+            if entry.ambiguous:
+                row.setStyleSheet("QFrame { border: 1px dashed #c24d00; "
+                                  "border-radius: 8px; background: #fff7f1; }"
+                                  "QLabel { border: none; background: transparent; }")
+            box = QVBoxLayout(row); box.setContentsMargins(4, 3, 4, 3); box.setSpacing(2)
+            h = QHBoxLayout(); h.setContentsMargins(0, 0, 0, 0)
+            tag = QLabel(self.table.tag(ents[idxs[0]]))
+            tag.setStyleSheet(f"font-family: Consolas, monospace; font-weight: 700; "
+                              f"color: {color_for(entry.type)};")
+            h.addWidget(tag)
+            col = QVBoxLayout(); col.setContentsMargins(0, 0, 0, 0); col.setSpacing(1)
+            name = QLabel(entry.canonical); name.setStyleSheet("font-size: 13px; font-weight: 600;")
+            col.addWidget(name)
+            others = sorted({ents[i].value for i in idxs} - {entry.canonical})
+            n = len(idxs)
+            detail = (("aussi « " + " », « ".join(others) + " » · ") if others else "") \
+                + f"{n} occurrence{'s' if n > 1 else ''}"
+            sub = QLabel(detail); sub.setObjectName("muted"); sub.setStyleSheet("font-size: 11px;")
+            col.addWidget(sub)
+            h.addLayout(col); h.addStretch()
+            tog = ToggleSwitch()
+            tog.setChecked(all(self.session.is_entity_enabled(i) for i in idxs))
+            tog.toggled.connect(lambda on, ii=tuple(idxs): self._on_entry_toggle(ii, on))
+            h.addWidget(tog)
+            box.addLayout(h)
+            if entry.ambiguous:
+                names = " ou ".join(c.canonical for c in entry.candidates)
+                warn = QLabel(f"À vérifier : {names} ?")
+                warn.setStyleSheet("color:#a33f00; font-size:11px;")
+                box.addWidget(warn)
+                act = QHBoxLayout(); act.setContentsMargins(0, 0, 0, 0)
+                combo = QComboBox()
+                combo.addItem("Même personne que…", None)
+                for c in entry.candidates:
+                    combo.addItem(f"[{self.table._labels[c.type]}_{c.number}] {c.canonical}", c)
+                combo.activated.connect(
+                    lambda pos, cb=combo, src=entry: self._on_merge(src, cb.itemData(pos)))
+                act.addWidget(combo)
+                apart = QPushButton("Garder à part"); apart.setObjectName("ghost")
+                apart.clicked.connect(lambda _=False, en=entry: self._on_keep_apart(en))
+                act.addWidget(apart); act.addStretch()
+                box.addLayout(act)
+            self._entity_layout.insertWidget(self._entity_layout.count() - 1, row)
+
+    def _on_entry_toggle(self, idxs, on):
+        for i in idxs:
+            self.session.set_entity_enabled(i, on)
+        self._highlight(); self._refresh_stats()
+
+    def _on_merge(self, src, dst):
+        if dst is None:
+            return
+        self.table.merge(src, dst)
+        self._after_table_edit()
+
+    def _on_keep_apart(self, entry):
+        self.table.keep_apart(entry)
+        self._after_table_edit()
+
+    def _after_table_edit(self):
+        self._notify_table()
+        self._refresh_entities(); self._refresh_stats()
+        if self.output.toPlainText():
+            self.apply()
+
     def _clear_entities(self):
         while self._entity_layout.count() > 1:
             item = self._entity_layout.takeAt(0)
@@ -159,6 +311,9 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def _refresh_entities(self):
         self._clear_entities()
         if self.session is None:
+            return
+        if self.pseudonyms_on():
+            self._refresh_table_rows()
             return
         for i, e in enumerate(self.session.entities()):
             row = QWidget(); h = QHBoxLayout(row); h.setContentsMargins(2, 2, 2, 2)
@@ -215,14 +370,37 @@ class TextScreen(QWidget, WorkerOwnerMixin):
             return
         ents = self.session.entities(); retained = self.session.retained()
         self.stat_detected.set_value(len(ents))
-        self.stat_categories.set_value(len({e.type for e in ents}))
+        self.ent_card.title_label.setText(
+            "Table des pseudonymes" if self.pseudonyms_on() else "Entités détectées")
+        if self.pseudonyms_on():
+            self.stat_categories.label_widget.setText("Pseudonymes")
+            self.stat_categories.set_value(len(self._entry_rows()))
+        else:
+            self.stat_categories.label_widget.setText("Catégories")
+            self.stat_categories.set_value(len({e.type for e in ents}))
         self.stat_mask.set_value(len(retained))
         self.stat_keep.set_value(len(ents) - len(retained))
         self.stat_risk.set_value(risk_level(retained, self.ref))
 
     def apply(self):
         if self.session is not None:
-            self.output.setPlainText(self.session.masked_text(self.ref))
+            self.output.setPlainText(self.session.masked_text(self.ref, self._tagger()))
+            self._highlight_tags()
+
+    def _highlight_tags(self):
+        """Colore les balises numérotées du résultat, couleur de leur type."""
+        if not self.pseudonyms_on():
+            self.output.setExtraSelections([])
+            return
+        doc = self.output.document(); extra = []
+        for start, end, code in self.table.tag_spans(self.output.toPlainText()):
+            base = QColor(color_for(code or "")); bg = QColor(base); bg.setAlpha(45)
+            fmt = QTextCharFormat(); fmt.setBackground(bg); fmt.setForeground(base)
+            cur = QTextCursor(doc); cur.setPosition(start)
+            cur.setPosition(end, QTextCursor.KeepAnchor)
+            sel = QTextEdit.ExtraSelection(); sel.cursor = cur; sel.format = fmt
+            extra.append(sel)
+        self.output.setExtraSelections(extra)
 
     def _copy(self):
         QApplication.clipboard().setText(self.output.toPlainText())

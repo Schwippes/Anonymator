@@ -14,6 +14,9 @@ class ReviewSession:
     def entities(self) -> list[Entity]:
         return list(self._entities)
 
+    def is_entity_enabled(self, index: int) -> bool:
+        return self._enabled[index]
+
     def set_entity_enabled(self, index: int, enabled: bool) -> None:
         self._enabled[index] = enabled
 

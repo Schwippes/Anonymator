@@ -258,7 +258,7 @@ dans `third-party-licenses/Apache-2.0.txt`.
 ⚠️ **OpenCV** : `rapidocr` déclare `opencv_python`, la variante qui embarque ses
 propres plugins Qt et entre en conflit avec PySide6 sous PyInstaller. Les deux
 variantes écrivent le **même dossier `cv2`** et ne cohabitent pas. Après
-`pip install -r requirements.txt`, vérifier et corriger :
+`pip install -r requirements.txt -c constraints.txt`, vérifier et corriger :
 `pip uninstall -y opencv_python` puis
 `pip install --force-reinstall --no-deps opencv-python-headless`.
 

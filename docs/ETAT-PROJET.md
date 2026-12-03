@@ -278,9 +278,10 @@ docs/                 ETAT-PROJET.md (ce fichier), RELEASE.md, DOCUMENTATION.md 
   un correctif a dormi ainsi sur une branche locale jamais poussée en septembre).
 - **Python** : sur la machine d'origine, `python`/`python3` sont des stubs Windows Store → toujours
   `.venv/Scripts/python`. Recréer le venv si besoin :
-  `py -3.14 -m venv .venv` puis `.venv/Scripts/python -m pip install -r requirements.txt`.
-- **Version de Python** : venv en **3.14** depuis le 2026-07-29. Aucune version n'est épinglée : vérifier la
-  disponibilité des wheels `cp3XX` (torch, PySide6, PyMuPDF, gliner) avant de sauter de version.
+  `py -3.14 -m venv .venv` puis `.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt`.
+- **Version de Python** : venv en **3.14** depuis le 2026-07-29. Les versions sont figées dans `constraints.txt`
+  (PySide6 6.12 fait planter les tests au hasard) : vérifier la disponibilité des wheels `cp3XX`
+  (torch, PySide6, PyMuPDF, gliner) avant de sauter de version, puis mettre ce fichier à jour.
 - **OpenCV, à vérifier juste après chaque `pip install -r`** : `rapidocr` tire `opencv-python` (variante complète,
   plugins Qt, conflit avec PySide6 sous PyInstaller). Les deux variantes écrivent le même dossier `cv2` et ne
   cohabitent pas. Seul `opencv-python-headless` doit rester :
@@ -322,7 +323,7 @@ docs/                 ETAT-PROJET.md (ce fichier), RELEASE.md, DOCUMENTATION.md 
 ## Pour reprendre vite (checklist nouveau PC)
 
 1. `git clone` (ou ouvrir le dossier déjà synchronisé, puis `git pull`) et lire ce fichier.
-2. Recréer le venv et installer : `.venv/Scripts/python -m pip install -r requirements.txt` (exclusion pCloud
+2. Recréer le venv et installer : `.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt` (exclusion pCloud
    avant), puis **corriger OpenCV** (voir plus haut).
 3. `.venv/Scripts/python -m pytest -q` → noter le compte obtenu, tout doit être vert.
 4. Lancer `.venv/Scripts/python -m anonymator` pour l'UI, ou un `dist/…/*.exe` si un build est disponible.

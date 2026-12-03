@@ -27,8 +27,9 @@ def test_theme_switch_rebuilds_and_updates_active(qtbot, tmp_path):
         w._apply_prefs()
         assert active_theme() == "cap"
         w._retheme()   # exécuter le rebuild différé de façon synchrone
-        # accueil, texte, fichier, pdf, image, paramètres, règles, à propos
-        assert w.stack.count() == 8
+        # accueil, texte, fichier, pdf, image, paramètres, règles, à propos,
+        # réponse de l'IA
+        assert w.stack.count() == 9
     finally:
         set_active_theme(DEFAULT_THEME)
 

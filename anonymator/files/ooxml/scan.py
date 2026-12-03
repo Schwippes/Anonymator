@@ -34,6 +34,6 @@ def apply_units(units: list[TextUnit], retained: dict[int, list[Entity]],
             continue
         u = units[i]
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), u.location)
+            report.add(e.type, e.value, ref.tag_entity(e), u.location)
         run_remap.apply(u.runs, ents, ref)
     return report

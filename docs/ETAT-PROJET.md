@@ -8,8 +8,10 @@
 
 ## En bref
 
-Application locale d'**anonymisation** (non réversible) de texte, de fichiers bureautiques et comptables, de PDF
-et d'images. Windows, plus un build macOS Apple Silicon jamais encore exécuté (voir plus bas).
+Application locale d'**anonymisation** de texte, de fichiers bureautiques et comptables, de PDF et d'images.
+Depuis la branche `feat/pseudonymes-reversibles` (PR #10), elle sait aussi **pseudonymiser** (`[PERSONNE_1]`…) et
+remettre les vrais noms dans une réponse d'IA collée, à partir d'une table **en mémoire seulement**. Interrupteur
+coupé, le masquage reste non réversible comme avant. Windows, plus un build macOS Apple Silicon jamais encore exécuté (voir plus bas).
 Diffusée en **deux éditions verrouillées** au fonctionnement identique : **Cum'Anonyme** (CUMA, vert) et
 **CAP'nonyme** (CAP Consulting, bleu). Licence **AGPL-3.0** (imposée par PyMuPDF), dépôt public, monétisation par
 la **prestation** (installation, règles métier, formation), jamais par la vente de licences.
@@ -50,6 +52,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | **Mode Image** (OCR embarqué + tracé manuel) + quatre correctifs de détection | `v0.9.0` (jamais diffusée) → **`v0.9.1`** |
 | Règles métier utilisateur, éclatement des Paramètres, refonte des écrans et du thème CAP | — |
 | PDF : OCR des images posées dans les pages, refus du texte vectorisé et des PDF mixtes ; seconde analyse, Réglages, bouton « Remise à zéro » | **`v0.10.0`** (taguée, pas buildée) |
+| Pseudonymes numérotés (Texte, Fichier, PDF) + page « Réponse de l'IA » | PR #10, **pas encore fusionnée** |
 | Build macOS Apple Silicon (workflow CI) | code sur `main`, **jamais exécuté** |
 | Landing page Cum'Anonyme (`html/index.html`) et doc utilisateur Notion | publiées |
 

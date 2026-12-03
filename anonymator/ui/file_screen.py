@@ -35,6 +35,8 @@ from anonymator.ui.xlsx_scan_worker import XlsxScanWorker
 from anonymator.ui.components.perimetre_card import PerimetreCard
 from anonymator.files.ooxml import xml_parts
 from anonymator.ui.worker_owner import WorkerOwnerMixin
+from anonymator.ui.components.pseudo_switch import PseudoSwitch
+from anonymator.pseudonyms import PseudonymTagger
 
 PAGE_SIZE = 20
 
@@ -49,8 +51,15 @@ def _fmt_int(n: int) -> str:
 
 class FileScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_text_review=None, on_request_model=None,
-                 on_reset=None):
+                 on_reset=None, table=None, on_reply=None, on_table_changed=None,
+                 on_prefs_changed=None, on_new_document=None):
         super().__init__()
+        # Table des pseudonymes partagée (fournie par la fenêtre) ; sans elle,
+        # l'écran garde l'étiquette unique [PERSONNE].
+        self.pseudonyms = table
+        self.on_table_changed = on_table_changed
+        self.on_prefs_changed = on_prefs_changed
+        self.on_new_document = on_new_document
         self.setObjectName("FileBg")
         self.setStyleSheet(f"#FileBg {{ background: {color('grid_bg')}; }}")
         self.ref, self.loader, self.prefs = ref, loader, prefs
@@ -78,7 +87,8 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        self.nav = NavBand("Fichier", "folder", on_home=on_back, on_reset=on_reset)
+        self.nav = NavBand("Fichier", "folder", on_home=on_back, on_reset=on_reset,
+                           on_reply=on_reply if table is not None else None)
         root.addWidget(self.nav)
         root.addSpacing(14)   # laisse respirer le fond quadrillé au-dessus de la barre
 
@@ -104,6 +114,12 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         self.btn_run.setIcon(icon("shield", "white")); self.btn_run.clicked.connect(self._run_clicked)
         for b in (self.btn_open, self.btn_review, self.btn_run):
             bar.addWidget(b)
+        self.pseudo_switch = None
+        if table is not None:
+            bar.addSpacing(10)
+            self.pseudo_switch = PseudoSwitch(bool(getattr(prefs, "pseudonyms", True)),
+                                              self._on_pseudo_toggled)
+            bar.addWidget(self.pseudo_switch)
         action_band = QFrame(); action_band.setObjectName("ActionBand")
         action_band.setLayout(bar)
         band_row = QHBoxLayout(); band_row.setContentsMargins(18, 0, 18, 0)
@@ -236,6 +252,9 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             self.load_path(path)
 
     def load_path(self, path: str):
+        # Nouveau document : la table des pseudonymes du précédent est effacée.
+        if self.on_new_document is not None:
+            self.on_new_document()
         self.path = Path(path)
         self.doc = None
         self.session = None
@@ -416,20 +435,52 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             return None
         out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
         when = when or datetime.now()
+        ref = self._export_ref()
         if self.session is not None:
             # Toutes les sessions savent s'appliquer et se rendre : l'écran n'a
-            # pas à savoir de quel format il s'agit.
+            # pas à savoir de quel format il s'agit. La session écrit avec le
+            # référentiel d'export (pseudonymes ou non), le temps de l'écriture.
             out = anonymized_path(self.path, out_dir, when)
-            report = self.session.apply_and_save(out)
+            scan_ref, self.session.ref = self.session.ref, ref
+            try:
+                report = self.session.apply_and_save(out)
+            finally:
+                self.session.ref = scan_ref
+            self._table_written()
             return FileResult(out, report)
         try:
             ner = self.loader.get()
-            result = anonymize_file(self.path, ner, self.ref, out_dir, when,
+            result = anonymize_file(self.path, ner, ref, out_dir, when,
                                     has_header=self._header_override())
         except UnsupportedFormat as e:
             QMessageBox.warning(self, "Format non supporté", str(e))
             return None
+        self._table_written()
         return result
+
+    # ---------- pseudonymes ----------
+    def pseudonyms_on(self) -> bool:
+        return (self.pseudonyms is not None and self.pseudo_switch is not None
+                and self.pseudo_switch.toggle.isChecked())
+
+    def _export_ref(self):
+        """Référentiel d'écriture : avec l'étiqueteur de pseudonymes si actif."""
+        if self.pseudonyms_on():
+            return self.ref.with_tagger(PseudonymTagger(self.pseudonyms))
+        return self.ref
+
+    def _table_written(self):
+        """Après écriture : la table porte le nom du fichier, la fenêtre le montre."""
+        if not self.pseudonyms_on() or self.pseudonyms.is_empty():
+            return
+        self.pseudonyms.source = self.path.name if self.path else "Fichier"
+        if self.on_table_changed is not None:
+            self.on_table_changed()
+
+    def _on_pseudo_toggled(self, on: bool):
+        self.prefs.pseudonyms = on
+        if self.on_prefs_changed is not None:
+            self.on_prefs_changed()
 
     def _run_clicked(self):
         """Handler du bouton : anonymise, écrit et confirme à l'utilisateur."""
@@ -454,7 +505,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         loader = ModelLoader(NullNer()) if self._degraded else self.loader
         self._set_busy(True)
         self._anon_worker = FileAnonymizeWorker(
-            self.path, loader, self.ref, out_dir, datetime.now(),
+            self.path, loader, self._export_ref(), out_dir, datetime.now(),
             has_header=self._header_override())
         self._anon_worker.done.connect(self._on_anonymized)
         self._anon_worker.error.connect(self._on_run_error)
@@ -462,6 +513,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
 
     def _on_anonymized(self, result):
         self._set_busy(False)
+        self._table_written()
         self.banner.setVisible(self._degraded)
         QMessageBox.information(
             self, "Fichier anonymisé",
@@ -608,11 +660,11 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         if res.fmt == "docx":
             save_fn = lambda out: res.doc.save(str(out))
             post_fn = lambda out, rep: xml_parts.postprocess_docx(
-                out, self._detector_for_apply(), self.ref, rep)
+                out, self._detector_for_apply(), self.session.ref, rep)
         else:
             save_fn = lambda out: res.doc.save(str(out))
             post_fn = lambda out, rep: xml_parts.postprocess_pptx(
-                out, self._detector_for_apply(), self.ref, rep)
+                out, self._detector_for_apply(), self.session.ref, rep)
         self.session = OoxmlReviewSession(
             res.units, res.scanned, self.ref, save_fn, post_fn)
         self._set_busy(False)

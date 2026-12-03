@@ -58,7 +58,7 @@ class FileReviewSession(TabularReviewSession):
         for (r, c), ents in self.retained_by_cell().items():
             location = f"{_column_label(self.doc, c)} L{r + 1}"
             for e in ents:
-                rep.add(e.type, e.value, self.ref.tag_for(e.type), location)
+                rep.add(e.type, e.value, self.ref.tag_entity(e), location)
         return rep
 
     def apply_and_save(self, out_path) -> AuditReport:

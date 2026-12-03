@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QFont, QShortcut, QKeySequence
 from PySide6.QtCore import Qt
 from anonymator.ui.components.grid import paint_grid
 from anonymator.ui.theme import color
-from anonymator.files.pdf import pdf_io
+from anonymator.files.pdf import pdf_io, redact
 from anonymator.files.pdf.extract import (
     ScannedPdfNotSupported, EncryptedPdfError, CorruptPdfError)
 from anonymator.files.pdf.render import RENDER_ZOOM
@@ -27,12 +27,21 @@ from anonymator.ui.components.banner import ModelBanner
 from anonymator.core.model_status import is_model_available
 from anonymator.ner import NullNer
 from anonymator.ui.worker_owner import WorkerOwnerMixin
+from anonymator.ui.components.pseudo_switch import PseudoSwitch
+from anonymator.pseudonyms import PseudonymTagger
 
 
 class PdfScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
-                 on_reset=None):
+                 on_reset=None, table=None, on_reply=None, on_table_changed=None,
+                 on_prefs_changed=None, on_new_document=None):
         super().__init__()
+        # Table des pseudonymes partagée (fournie par la fenêtre) ; sans elle,
+        # zones noires et étiquette unique comme avant.
+        self.pseudonyms = table
+        self.on_table_changed = on_table_changed
+        self.on_prefs_changed = on_prefs_changed
+        self.on_new_document = on_new_document
         self.setObjectName("PdfBg")
         self.setStyleSheet(f"#PdfBg {{ background: {color('grid_bg')}; }}")
         self.ref, self.loader, self.prefs = ref, loader, prefs
@@ -54,7 +63,8 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         root.addWidget(HeaderBand())
-        self.nav = NavBand("PDF", "scan", on_home=on_back, on_reset=on_reset)
+        self.nav = NavBand("PDF", "scan", on_home=on_back, on_reset=on_reset,
+                           on_reply=on_reply if table is not None else None)
         root.addWidget(self.nav)
         root.addSpacing(14)   # laisse respirer le fond quadrillé au-dessus de la barre
         self.banner = ModelBanner(on_install=self._request_model)
@@ -85,6 +95,11 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         for b in (self.btn_open, self.btn_review, self.btn_zone,
                   self.btn_redact, self.btn_text):
             bar.addWidget(b)
+        self.pseudo_switch = None
+        if table is not None:
+            self.pseudo_switch = PseudoSwitch(bool(getattr(prefs, "pseudonyms", True)),
+                                              self._on_pseudo_toggled)
+            bar.addWidget(self.pseudo_switch)
         action_band = QFrame(); action_band.setObjectName("ActionBand")
         action_band.setLayout(bar)
         band_row = QHBoxLayout(); band_row.setContentsMargins(18, 0, 18, 0)
@@ -178,6 +193,9 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
             self.load_path(path)
 
     def load_path(self, path: str):
+        # Nouveau document : la table des pseudonymes du précédent est effacée.
+        if self.on_new_document is not None:
+            self.on_new_document()
         self.path = Path(path)
         self.session = None
         self._png_cache = {}
@@ -370,16 +388,66 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
             return None
         out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
         when = when or datetime.now()
-        rects = self.session.retained_rects_by_page()
-        report = self.session.report()
+        ref = self._export_ref()
+        labels = None
+        if ref.tagger is not None:
+            # Pseudonymes : balise dans la première zone de chaque entité, dans
+            # l'ordre de lecture (c'est là que les numéros se donnent).
+            rects, labels = {}, {}
+            for page, items in self.session.retained_rects_with_entities().items():
+                for r, e, first in items:
+                    rects.setdefault(page, []).append(r)
+                    if e is None:
+                        lab = redact.BLACK
+                    elif first:
+                        lab = (ref.tag_entity(e),
+                               lambda e=e: self.pseudonyms.short_tag(e))
+                    else:
+                        lab = None
+                    labels.setdefault(page, []).append(lab)
+        else:
+            rects = self.session.retained_rects_by_page()
+        report = self._with_session_ref(ref, self.session.report)
         # Annotations, signets et pièces jointes n'étant pas dans le flux de
         # page, ils ne passent pas par la revue : la passe de nettoyage les
         # traite à l'enregistrement et complète le même rapport.
         ner = NullNer() if self._degraded else self.loader.get()
         out = pdf_io.anonymize_pdf_redact(self.path, rects, out_dir, when,
-                                          ner=ner, ref=self.ref, report=report,
-                                          remove_images=not self._images_read)
+                                          ner=ner, ref=ref, report=report,
+                                          remove_images=not self._images_read,
+                                          labels_by_page=labels)
+        self._table_written()
         return FileResult(out, report)
+
+    # ---------- pseudonymes ----------
+    def pseudonyms_on(self) -> bool:
+        return (self.pseudonyms is not None and self.pseudo_switch is not None
+                and self.pseudo_switch.toggle.isChecked())
+
+    def _export_ref(self):
+        if self.pseudonyms_on():
+            return self.ref.with_tagger(PseudonymTagger(self.pseudonyms))
+        return self.ref
+
+    def _with_session_ref(self, ref, fn):
+        """Appelle `fn` avec la session réglée sur le référentiel d'export."""
+        scan_ref, self.session.ref = self.session.ref, ref
+        try:
+            return fn()
+        finally:
+            self.session.ref = scan_ref
+
+    def _table_written(self):
+        if not self.pseudonyms_on() or self.pseudonyms.is_empty():
+            return
+        self.pseudonyms.source = self.path.name if self.path else "PDF"
+        if self.on_table_changed is not None:
+            self.on_table_changed()
+
+    def _on_pseudo_toggled(self, on: bool):
+        self.prefs.pseudonyms = on
+        if self.on_prefs_changed is not None:
+            self.on_prefs_changed()
 
     def run_text(self, when: datetime | None = None) -> FileResult | None:
         if not self.path:
@@ -389,12 +457,17 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         # Après analyse, on masque l'ensemble retenu de la session (décochages
         # de la revue honorés) — cohérent avec le mode caviardage. Sans session
         # (extraction directe sans « Analyser »), on re-détecte tout.
+        ref = self._export_ref()
         if self.session is not None:
-            return pdf_io.anonymize_pdf_text_from_session(
-                self.path, self.session, out_dir, when)
+            res = self._with_session_ref(ref, lambda: pdf_io.anonymize_pdf_text_from_session(
+                self.path, self.session, out_dir, when))
+            self._table_written()
+            return res
         try:
             ner = self.loader.get()
-            return pdf_io.anonymize_pdf_text(self.path, ner, self.ref, out_dir, when)
+            res = pdf_io.anonymize_pdf_text(self.path, ner, ref, out_dir, when)
+            self._table_written()
+            return res
         except (ScannedPdfNotSupported, EncryptedPdfError, CorruptPdfError) as e:
             QMessageBox.warning(self, "PDF non exploitable", str(e))
             return None

@@ -175,14 +175,45 @@ class SpatialReviewSession:
             result.setdefault(page, []).extend(rects)
         return result
 
+    def retained_rects_with_entities(self) -> dict[int, list[tuple]]:
+        """Par page, (rect, entité, première zone de l'entité) dans l'ordre de
+        lecture ; zones manuelles : (rect, None, False). Sert à écrire le
+        pseudonyme dans la seule première zone d'une entité coupée en deux."""
+        result: dict[int, list[tuple]] = {}
+        for i, occ in enumerate(self._occs):
+            if self._occ_retained(i):
+                for k, r in enumerate(_join_line_rects(occ.rects)):
+                    result.setdefault(occ.page, []).append((r, occ.entity, k == 0))
+        for page, rects in self._manual.items():
+            for r in rects:
+                result.setdefault(page, []).append((r, None, False))
+        return result
+
     def report(self) -> AuditReport:
         rep = AuditReport()
         for i, occ in enumerate(self._occs):
             if self._occ_retained(i):
                 rep.add(occ.entity.type, occ.entity.value,
-                        self.ref.tag_for(occ.entity.type), f"page {occ.page + 1}")
+                        self.ref.tag_entity(occ.entity), f"page {occ.page + 1}")
         for page, rects in self._manual.items():
             for _r in rects:
                 rep.add(_MANUAL_TYPE, "(zone manuelle)", _MANUAL_TAG,
                         f"page {page + 1}")
         return rep
+
+
+def _join_line_rects(rects: list[Rect]) -> list[Rect]:
+    """Réunit les rectangles d'une même ligne (un par mot à l'extraction) :
+    « Claire » + « Martin » → une zone assez large pour « [PERSONNE_1] ».
+    Une entité coupée en fin de ligne garde une zone par ligne."""
+    out: list[list[float]] = []
+    for x0, y0, x1, y1 in rects:
+        if out:
+            a = out[-1]
+            same_line = min(a[3], y1) - max(a[1], y0) > 0.5 * min(a[3] - a[1], y1 - y0)
+            if same_line and x0 >= a[0] - 1:
+                a[0], a[1] = min(a[0], x0), min(a[1], y0)
+                a[2], a[3] = max(a[2], x1), max(a[3], y1)
+                continue
+        out.append([x0, y0, x1, y1])
+    return [tuple(a) for a in out]

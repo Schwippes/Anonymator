@@ -53,7 +53,7 @@ def anonymize_pdf_text(path: Path, ner: NerDetector, ref: Referential,
     ents = [e for e in detect_long(text, ner, ref) if e.confirmed]
     report = AuditReport()
     for e in ents:
-        report.add(e.type, e.value, ref.tag_for(e.type), "pdf")
+        report.add(e.type, e.value, ref.tag_entity(e), "pdf")
     masked = apply_masking(text, ents, ref)
     out = anonymized_path(path.with_suffix(".txt"), output_dir, when)
     txt_io.write_text(masked, "utf-8", out)
@@ -76,7 +76,7 @@ def anonymize_pdf_text_from_session(path: Path, session, output_dir: Path,
     for page_index, text in session.page_texts():
         ents = ents_by_page.get(page_index, [])
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), f"page {page_index + 1}")
+            report.add(e.type, e.value, ref.tag_entity(e), f"page {page_index + 1}")
         parts.append(apply_masking(text, ents, ref))
     masked = "\n\n".join(parts)
     out = anonymized_path(path.with_suffix(".txt"), output_dir, when)
@@ -89,7 +89,8 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
                          ner: NerDetector | None = None,
                          ref: Referential | None = None,
                          report: AuditReport | None = None,
-                         remove_images: bool = False) -> Path:
+                         remove_images: bool = False,
+                         labels_by_page: dict | None = None) -> Path:
     """Mode rédaction : caviarde les rectangles retenus par page, nettoie ce qui
     vit hors du flux de page, purge les métadonnées, sauvegarde. L'original
     n'est jamais modifié.
@@ -102,14 +103,21 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
     détection ; les pièces jointes sont retirées dans tous les cas. Ces trois
     porteurs n'apparaissent jamais dans l'aperçu de revue, l'extraction ne
     lisant que les mots de la page : sans cette passe, ils sortaient intacts
-    d'un document présenté comme caviardé."""
+    d'un document présenté comme caviardé.
+
+    `labels_by_page` (pseudonymes) : par page, les libellés alignés sur les
+    rectangles (voir `redact.redact_page`)."""
     report = report if report is not None else AuditReport()
     doc = extract.open_document(path)
     try:
         for i, page in enumerate(doc):
             rects = rects_by_page.get(i, [])
             if rects:
-                redact.redact_page(page, rects)
+                labels = labels_by_page.get(i) if labels_by_page is not None else None
+                dropped = redact.redact_page(page, rects, labels)
+                for _ in range(dropped or 0):
+                    report.add("PSEUDO", "(pseudonyme sans place)", "",
+                               f"page {i + 1}")
         if remove_images:
             redact.remove_images(doc, report)
         if ner is not None and ref is not None:

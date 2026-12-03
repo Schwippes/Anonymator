@@ -83,6 +83,9 @@ QPushButton#info {{ background: {info}; color: white; border: none;
 QPushButton#info:hover {{ background: {info_hover}; }}
 QPushButton#secondary {{ background: transparent; color: {text};
                         border: 1px solid {border}; border-radius: 8px; padding: 10px 18px; }}
+QPushButton#accent {{ background: {accent}; color: white; border: none;
+                     border-radius: 8px; padding: 6px 12px; font-weight: 600; }}
+QPushButton#accent:hover {{ background: {accent_hover}; }}
 QPushButton#ghost {{ background: transparent; color: {action}; border: none; padding: 8px 14px; }}
 /* Boutons de la barre d'action (écrans Fichier & PDF) — aplats pleins charte */
 QPushButton#navHome {{ background: {accent}; color: white; border: none;

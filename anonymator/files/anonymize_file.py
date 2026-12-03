@@ -35,7 +35,7 @@ def anonymize_txt(path: Path, ner: NerDetector, ref: Referential,
     ents = [e for e in detect(text, ner, ref) if e.confirmed]   # direct : pas de non confirmé
     report = AuditReport()
     for e in ents:
-        report.add(e.type, e.value, ref.tag_for(e.type), "texte")
+        report.add(e.type, e.value, ref.tag_entity(e), "texte")
     masked = apply_masking(text, ents, ref)
     out = anonymized_path(path, output_dir, when)
     txt_io.write_text(masked, encoding, out)
@@ -139,7 +139,7 @@ def apply_csv(doc, retained_by_cell: dict[tuple[int, int], list[Entity]],
         original = doc.rows[r][c]
         location = f"{_column_label(doc, c)} L{r + 1}"
         for e in ents:
-            report.add(e.type, e.value, ref.tag_for(e.type), location)
+            report.add(e.type, e.value, ref.tag_entity(e), location)
         doc.rows[r][c] = apply_masking(original, ents, ref)
     return doc, report
 

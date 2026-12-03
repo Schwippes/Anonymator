@@ -34,6 +34,7 @@ class StatCard(QFrame):
         self.value_label = QLabel("0")
         self.value_label.setStyleSheet("font-size: 22px; font-weight: 700;")
         lbl = QLabel(label); lbl.setObjectName("muted")
+        self.label_widget = lbl
         col.addWidget(self.value_label); col.addWidget(lbl)
         row.addWidget(ic); row.addLayout(col); row.addStretch()
 

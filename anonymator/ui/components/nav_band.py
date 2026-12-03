@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 from PySide6.QtCore import Qt
 from anonymator.ui.icons import icon
 from anonymator.ui.theme import color
@@ -10,9 +10,12 @@ class NavBand(QFrame):
     home_btn : retour accueil. active_btn : onglet non cliquable de l'écran courant.
     Sur l'écran Accueil, passer title="Accueil"/icon="home" et on_home=None.
     on_reset : si fourni, ajoute à droite un bouton « Remise à zéro »
-    (reset_btn) qui vide l'écran comme à l'ouverture de l'application."""
+    (reset_btn) qui vide l'écran comme à l'ouverture de l'application.
+    on_reply : si fourni, ajoute le rappel de la table des pseudonymes en cours
+    (table_label) et le bouton « Réponse de l'IA » (reply_btn), cachés tant
+    qu'aucune table n'existe (voir set_table_info)."""
     def __init__(self, title: str, icon_name: str, on_home=None, on_reset=None,
-                 parent=None):
+                 on_reply=None, parent=None):
         super().__init__(parent)
         self.setObjectName("NavBand")
         row = QHBoxLayout(self)
@@ -38,6 +41,23 @@ class NavBand(QFrame):
             row.addWidget(self.active_btn)
         row.addStretch()
 
+        self.table_label = None
+        self.reply_btn = None
+        if on_reply is not None:
+            self.table_label = QLabel()
+            self.table_label.setObjectName("muted")
+            self.reply_btn = QPushButton("  Réponse de l'IA")
+            self.reply_btn.setObjectName("accent")
+            self.reply_btn.setIcon(icon("sparkle", "white", 16))
+            self.reply_btn.setCursor(Qt.PointingHandCursor)
+            self.reply_btn.setToolTip("Coller la réponse d'une IA et y remettre les vrais noms")
+            self.reply_btn.clicked.connect(on_reply)
+            row.addWidget(self.table_label)
+            row.addSpacing(8)
+            row.addWidget(self.reply_btn)
+            row.addSpacing(8)
+            self.set_table_info(None)
+
         self.reset_btn = None
         if on_reset is not None:
             self.reset_btn = QPushButton("  Remise à zéro")
@@ -47,3 +67,11 @@ class NavBand(QFrame):
             self.reset_btn.setToolTip("Vider l'écran, comme à l'ouverture de l'application")
             self.reset_btn.clicked.connect(on_reset)
             row.addWidget(self.reset_btn)
+
+    def set_table_info(self, text: str | None) -> None:
+        """Montre « Table en cours : … » et le bouton de réponse, ou les cache."""
+        if self.reply_btn is None:
+            return
+        self.table_label.setText(f"Table en cours : {text}" if text else "")
+        self.table_label.setVisible(bool(text))
+        self.reply_btn.setVisible(bool(text))

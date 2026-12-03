@@ -24,11 +24,12 @@ def apply(runs, entities: list[Entity], ref: Referential) -> None:
     restent valides. On recalcule les offsets à chaque entité car la longueur
     des runs change après masquage (peu d'entités par paragraphe → négligeable).
     """
-    for e in sorted(merge_entities(entities), key=lambda e: e.start, reverse=True):
-        if e.end <= e.start:      # span vide : rien à masquer (garde-fou)
-            continue
+    ents = [e for e in sorted(merge_entities(entities), key=lambda e: e.start)
+            if e.end > e.start]   # span vide : rien à masquer (garde-fou)
+    tags = [ref.tag_entity(e) for e in ents]   # ordre du texte (numérotation)
+    for e, tag in reversed(list(zip(ents, tags))):
         _, spans = build_offsets(runs)
-        _mask_span(runs, spans, e.start, e.end, ref.tag_for(e.type))
+        _mask_span(runs, spans, e.start, e.end, tag)
 
 
 def _mask_span(runs, spans, s: int, e: int, tag: str) -> None:

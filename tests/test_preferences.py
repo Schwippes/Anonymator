@@ -34,3 +34,11 @@ def test_ner_stoplist_roundtrip(tmp_path):
 
 def test_ner_stoplist_defaults_none():
     assert Preferences().ner_stoplist is None
+
+
+def test_pseudonyms_default_on_and_round_trip(tmp_path):
+    from anonymator.ui.preferences import Preferences
+    assert Preferences().pseudonyms is True
+    p = tmp_path / "prefs.json"
+    Preferences(pseudonyms=False).save(p)
+    assert Preferences.load(p).pseudonyms is False

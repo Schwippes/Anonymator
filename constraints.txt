@@ -31,3 +31,11 @@ truststore==0.10.4
 pyinstaller==6.22.2
 pyinstaller-hooks-contrib==2026.7
 rapidocr==3.9.2
+
+# Hors relevé de build : versions avec lesquelles la suite passe (834 verts,
+# Linux/Python 3.13, 2026-12-03). A confirmer par un `pip freeze` du venv de
+# build, puis à reporter dans le relevé de docs/RELEASE.md.
+opencv-python-headless==5.1.0.95
+lxml==6.2.1
+pytest==9.2.0
+pytest-qt==4.5.0

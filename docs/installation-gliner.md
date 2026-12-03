@@ -47,7 +47,7 @@ Depuis `C:\_pCloud\Extensions\anonymise` :
 python -m venv .venv
 
 # 2. installer les dépendances lourdes (gliner + torch + transformers)
-.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt
 
 # 3. lancer le test d'intégration (télécharge le modèle au 1er run, dans ~/.cache/huggingface)
 .venv/Scripts/python -m pytest -m integration -v

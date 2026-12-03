@@ -51,7 +51,12 @@ jobs:
       - name: Installer les dependances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -c constraints.txt
+          # rapidocr tire opencv_python (variante complete, plugins Qt en
+          # conflit avec PySide6 sous PyInstaller) : ne garder que la headless.
+          pip uninstall -y opencv_python
+          pip install --force-reinstall --no-deps -c constraints.txt opencv-python-headless
+          if pip list | grep -i '^opencv-python ' ; then echo "opencv_python encore present" >&2; exit 1; fi
 
       # Non bloquant : l'objet de ce workflow est de prouver que le gel
       # PyInstaller passe sur macOS, pas de valider la suite de tests (qui a

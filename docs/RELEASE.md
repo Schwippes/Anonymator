@@ -147,7 +147,7 @@ pile du relevé v0.8.0 (plus `rapidocr` 3.9.2) :
 `.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt`.
 Sans lui, PySide6/shiboken6 6.12 est tiré et la suite de tests plante au hasard.
 
-## Prochaine version (non publiée, `0.11.0` pressentie)
+## v0.11.0 — 2026-12-03
 
 Version mineure : **pseudonymes numérotés et remise des vrais noms**
 (spec `docs/superpowers/specs/2026-12-03-pseudonymes-reversibles-design.md`).

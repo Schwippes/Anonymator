@@ -9,7 +9,7 @@
 ## En bref
 
 Application locale d'**anonymisation** de texte, de fichiers bureautiques et comptables, de PDF et d'images.
-Depuis la branche `feat/pseudonymes-reversibles` (PR #10), elle sait aussi **pseudonymiser** (`[PERSONNE_1]`…) et
+Depuis la `v0.11.0`, elle sait aussi **pseudonymiser** (`[PERSONNE_1]`…) et
 remettre les vrais noms dans une réponse d'IA collée, à partir d'une table **en mémoire seulement**. Interrupteur
 coupé, le masquage reste non réversible comme avant. Windows, plus un build macOS Apple Silicon jamais encore exécuté (voir plus bas).
 Diffusée en **deux éditions verrouillées** au fonctionnement identique : **Cum'Anonyme** (CUMA, vert) et
@@ -21,11 +21,11 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 
 | Repère | Valeur au 2026-12-03 |
 |---|---|
-| Version courante | **`0.10.0`**, taguée le 2026-12-03 **sans build** (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
+| Version courante | **`0.11.0`** du 2026-12-03 : pseudonymes numérotés (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
 | Tags posés | `v0.2.0` → `v0.10.0`, sans trou (`v0.5.2` n'a jamais existé : son contenu est parti en `v0.6.0`) |
 | Diffusé sur pCloud | **`v0.8.1`** — la `v0.9.1` est buildée mais **pas encore déposée** ; la `v0.10.0` n'est **pas buildée** (voir « À faire en premier ») |
-| `main` depuis `v0.10.0` | rien |
-| Tests | `877 passed, 8 deselected` sur `main` (relevé du 2026-12-03 après la `v0.10.0`, Linux, sans torch). Voir l'encadré ci-dessous |
+| `main` depuis `v0.11.0` | rien |
+| Tests | `930 passed, 8 deselected` sur `main` (relevé du 2026-12-03 pour la `v0.11.0`, Linux). Voir l'encadré ci-dessous |
 
 > ⚠️ **Nombre de tests.** Ce fichier a longtemps affiché des comptes faux ou figés (637, 815, 826…). Le compte
 > dépend de la branche et des paquets installés. **Ne pas se fier aux nombres absolus** des plans ou de ce
@@ -52,7 +52,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | **Mode Image** (OCR embarqué + tracé manuel) + quatre correctifs de détection | `v0.9.0` (jamais diffusée) → **`v0.9.1`** |
 | Règles métier utilisateur, éclatement des Paramètres, refonte des écrans et du thème CAP | — |
 | PDF : OCR des images posées dans les pages, refus du texte vectorisé et des PDF mixtes ; seconde analyse, Réglages, bouton « Remise à zéro » | **`v0.10.0`** (taguée, pas buildée) |
-| Pseudonymes numérotés (Texte, Fichier, PDF) + page « Réponse de l'IA » | PR #10, **pas encore fusionnée** |
+| Pseudonymes numérotés (Texte, Fichier, PDF) + page « Réponse de l'IA » | **`v0.11.0`** |
 | Build macOS Apple Silicon (workflow CI) | code sur `main`, **jamais exécuté** |
 | Landing page Cum'Anonyme (`html/index.html`) et doc utilisateur Notion | publiées |
 

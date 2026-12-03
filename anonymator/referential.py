@@ -39,6 +39,10 @@ class Referential:
             stoplist = json.loads(_STOPLIST_PATH.read_text(encoding="utf-8"))
         return cls(data["entities"], overrides=overrides, stoplist=stoplist)
 
+    def codes(self) -> list[str]:
+        """Tous les types du référentiel, actifs ou non."""
+        return list(self._by_code)
+
     def tag_for(self, code: str) -> str:
         return self._by_code[code]["tag"]
 

@@ -212,10 +212,6 @@ class ImageScreen(QWidget):
         self._worker.finished.connect(self._worker.deleteLater)
         self._worker.start()
 
-    def is_busy(self) -> bool:
-        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
-        return self._busy
-
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
         if self.nav.reset_btn is not None:
@@ -230,6 +226,10 @@ class ImageScreen(QWidget):
         else:
             self._overlay.hide()
             self.setCursor(Qt.ArrowCursor)
+
+    def is_busy(self) -> bool:
+        """Vrai tant qu'un traitement tourne : la remise à zéro attend."""
+        return self._busy
 
     def _on_scan_error(self, msg: str) -> None:
         self._set_busy(False)

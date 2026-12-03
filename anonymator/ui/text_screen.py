@@ -20,9 +20,10 @@ from anonymator.ui.model_loader import ModelLoader
 from anonymator.ui.components.banner import ModelBanner
 from anonymator.ui.components.grid import paint_grid
 from anonymator.ui.theme import color
+from anonymator.ui.worker_owner import WorkerOwnerMixin
 
 
-class TextScreen(QWidget):
+class TextScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None):
         super().__init__()
         self.ref, self.loader, self.prefs = ref, loader, prefs
@@ -106,9 +107,7 @@ class TextScreen(QWidget):
         self._worker = TextAnalyzeWorker(text, loader, self.ref)
         self._worker.done.connect(self._on_analyzed)
         self._worker.error.connect(self._on_analyze_error)
-        self._worker.finished.connect(self._worker.deleteLater)
-        self._worker.finished.connect(self._forget_worker)
-        self._worker.start()
+        self.start_worker("_worker", self._worker)
 
     def _on_analyzed(self, text, ents):
         self.session = ReviewSession(text, ents)
@@ -119,14 +118,6 @@ class TextScreen(QWidget):
     def _on_analyze_error(self, msg):
         self._set_busy(False)
         QMessageBox.warning(self, "Erreur d'analyse", msg)
-
-    def _forget_worker(self):
-        # Repris de file_screen.py : le worker a fini, son objet C++ est
-        # supprimé (deleteLater). On oublie le wrapper devenu mort pour que le
-        # garde-fou de `analyze()` ne le déréférence pas au prochain lancement.
-        # `sender()` évite d'effacer un worker plus récent déjà assigné.
-        if self.sender() is self._worker:
-            self._worker = None
 
     def _set_busy(self, busy: bool, message: str = "⏳  Analyse en cours…"):
         if busy:

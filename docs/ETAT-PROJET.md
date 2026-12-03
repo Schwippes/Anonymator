@@ -19,11 +19,11 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 
 | Repère | Valeur au 2026-12-03 |
 |---|---|
-| Version courante | **`0.9.1`**, taguée le 2026-09-30 (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
-| Tags posés | `v0.2.0` → `v0.9.1`, sans trou (`v0.5.2` n'a jamais existé : son contenu est parti en `v0.6.0`) |
-| Diffusé sur pCloud | **`v0.8.1`** — la `v0.9.1` est buildée mais **pas encore déposée** (voir « À faire en premier ») |
-| `main` depuis `v0.9.1` | deux changements sans effet sur ce qui est caviardé, plus de la doc (voir « Écarts assumés ») |
-| Tests | `834 passed, 7 deselected` sur `main` (relevé du 2026-12-03, Linux, sans torch). Voir l'encadré ci-dessous |
+| Version courante | **`0.10.0`**, taguée le 2026-12-03 **sans build** (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
+| Tags posés | `v0.2.0` → `v0.10.0`, sans trou (`v0.5.2` n'a jamais existé : son contenu est parti en `v0.6.0`) |
+| Diffusé sur pCloud | **`v0.8.1`** — la `v0.9.1` est buildée mais **pas encore déposée** ; la `v0.10.0` n'est **pas buildée** (voir « À faire en premier ») |
+| `main` depuis `v0.10.0` | rien |
+| Tests | `877 passed, 8 deselected` sur `main` (relevé du 2026-12-03 après la `v0.10.0`, Linux, sans torch). Voir l'encadré ci-dessous |
 
 > ⚠️ **Nombre de tests.** Ce fichier a longtemps affiché des comptes faux ou figés (637, 815, 826…). Le compte
 > dépend de la branche et des paquets installés. **Ne pas se fier aux nombres absolus** des plans ou de ce
@@ -49,7 +49,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | Invitation (facultative) à s'enregistrer | `v0.8.0` |
 | **Mode Image** (OCR embarqué + tracé manuel) + quatre correctifs de détection | `v0.9.0` (jamais diffusée) → **`v0.9.1`** |
 | Règles métier utilisateur, éclatement des Paramètres, refonte des écrans et du thème CAP | — |
-| Bouton « Remise à zéro » des écrans Texte, Fichier, PDF et Image (écran reconstruit à neuf) | — |
+| PDF : OCR des images posées dans les pages, refus du texte vectorisé et des PDF mixtes ; seconde analyse, Réglages, bouton « Remise à zéro » | **`v0.10.0`** (taguée, pas buildée) |
 | Build macOS Apple Silicon (workflow CI) | code sur `main`, **jamais exécuté** |
 | Landing page Cum'Anonyme (`html/index.html`) et doc utilisateur Notion | publiées |
 
@@ -57,7 +57,11 @@ Le détail par version et l'inventaire des composants embarqués sont dans `docs
 
 ---
 
-## À faire en premier : déposer la `v0.9.1`
+## À faire en premier : builder et déposer la `v0.10.0`
+
+La `v0.10.0` est taguée le 2026-12-03 **sans build** (choix de Guillaume). La builder depuis le tag `v0.10.0`
+(procédure `docs/RELEASE.md`) puis la déposer sur pCloud ; elle remplace la `v0.9.1` ci-dessous, qui n'a jamais
+été déposée. Historique :
 
 La `v0.9.1` est taguée et buildée ; il reste à **déposer les deux archives sur le partage pCloud**. Tant que ce
 n'est pas fait, les utilisateurs téléchargent la `v0.8.1`, qui porte **quatre défauts de détection** corrigés
@@ -93,7 +97,8 @@ avec la version suivante — inutile de rouvrir le sujet.
 
 ## Reste à faire, par ordre de valeur
 
-1. **Déposer les archives `v0.9.1`** sur pCloud (ci-dessus).
+1. **Builder la `v0.10.0` depuis son tag et la déposer** sur pCloud à la place de la `v0.9.1` (ci-dessus) : elle
+   corrige des sorties PDF en clair (texte des images, texte vectorisé, PDF mixtes). Détail dans `docs/RELEASE.md`.
 2. **Validation manuelle des exes des deux marques** : dérouler le scénario GLiNER « zéro friction » (démarrage
    sans modèle → mode dégradé → téléchargement guidé) sur `dist/…/*.exe`, et vérifier le verrou de thème
    (sélecteur masqué).

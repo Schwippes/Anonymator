@@ -5,4 +5,4 @@ Source de vérité unique de la version du paquet. Lue au runtime par l'UI
 accès au dépôt. Ne bumper qu'au moment d'une release (cf. docs/RELEASE.md).
 """
 
-__version__ = "0.9.1"
+__version__ = "0.10.0"

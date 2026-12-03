@@ -250,7 +250,7 @@ docs/                 ETAT-PROJET.md (ce fichier), RELEASE.md, DOCUMENTATION.md 
   fonction utile même quand l'OCR échoue. Caviardage **mot à mot** par **écrasement des pixels**, purge EXIF
   (GPS compris). Limite assumée et annoncée : une mise en page en colonnes est lue entrelacée.
 - **Jeu de démonstration : un exemple par module.** `texte_demo.txt` (Texte), `clients_demo.csv`
-  et `.xlsx` (Fichier), `compte_rendu_reunion_demo.pdf` (PDF), `capture_mail_demo.png` (Image,
+  et `.xlsx` (Fichier), `compte_rendu_reunion_demo.pdf` et `note_dossier_capture_demo.pdf` (PDF, le second avec une capture collée, généré par `scripts/make_demo_pdf_images.py`), `capture_mail_demo.png` (Image,
   régénérable par `scripts/make_demo_image.py`). **L'IBAN et les deux NIR de `texte_demo.txt`
   ont volontairement des clés de contrôle fausses** (décision du 2026-10-05) : ils démontrent le
   comportement « clé non conforme » — pointillé, mention, case décochée — qui est le plus

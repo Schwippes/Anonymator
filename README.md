@@ -89,7 +89,7 @@ fictives), `LICENSE` et `_internal/` (composants techniques — ne rien y modifi
 | `.csv` | ✅ Par colonnes (séparateur auto-détecté, encodage préservé) |
 | `.xlsx` | ✅ Édition en place (styles, formules et onglets conservés), revue feuille par feuille |
 | `.docx` / `.pptx` | ✅ Contenu Word/PowerPoint, mise en forme conservée, purge des métadonnées d'identité |
-| `.pdf` | ✅ PDF natifs : caviardage (destruction réelle) ou extraction .txt. Les images sont retirées du PDF caviardé. Scannés (même une seule page) ou en texte vectorisé non supportés. |
+| `.pdf` | ✅ PDF natifs : caviardage (destruction réelle) ou extraction .txt. Le texte des images posées dans les pages est lu par OCR et caviardé comme le reste. Scannés (même une seule page) ou en texte vectorisé non supportés. |
 | `.png` `.jpg` `.bmp` `.tif` `.webp` | ✅ Texte lu dans l'image et **proposé** à votre validation, plus les zones que vous tracez. Pixels détruits, métadonnées EXIF purgées. `.heic` (photo iPhone) non supporté. |
 
 ---

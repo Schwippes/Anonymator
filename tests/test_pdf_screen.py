@@ -247,3 +247,40 @@ def test_scanned_pdf_shows_error(qtbot, tmp_path):
         s.analyze()
         qtbot.waitUntil(lambda: warn.called, timeout=5000)
     assert warn.called
+
+
+def _pdf_avec_image(tmp_path):
+    from PIL import Image
+    img = tmp_path / "capture.png"
+    Image.new("RGB", (400, 200), (200, 10, 10)).save(img)
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Compte rendu de la réunion du conseil", fontsize=12)
+    page.insert_image(fitz.Rect(100, 400, 500, 600), filename=str(img))
+    path = tmp_path / "img.pdf"
+    doc.save(path)
+    return path
+
+
+def test_images_lues_par_ocr_puis_conservees(qtbot, tmp_path):
+    """Moteur OCR branché : le texte de l'image est lu à l'analyse, et l'image
+    reste dans le PDF caviardé (seule la zone visée est effacée)."""
+    from anonymator.files.image.ocr import FakeOcr, OcrBox
+    src = _pdf_avec_image(tmp_path)
+    s = _screen(out=tmp_path); qtbot.addWidget(s)
+    s.ocr_provider = lambda: FakeOcr([OcrBox("jean@exemple.fr", (0, 0, 300, 30), 0.9)])
+    s.load_path(str(src)); s.analyze()
+    qtbot.waitUntil(lambda: s.session is not None, timeout=5000)
+    assert "jean@exemple.fr" in s.session.page_texts()[0][1]
+    assert s.session.total_occurrences() >= 1          # l'e-mail de la capture est détecté
+    res = s.run_redact(when=datetime(2026, 1, 2, 3, 4, 5))
+    assert len(fitz.open(str(res.output_path))[0].get_image_info()) == 1
+
+
+def test_sans_ocr_les_images_sont_retirees_au_caviardage(qtbot, tmp_path):
+    src = _pdf_avec_image(tmp_path)
+    s = _screen(out=tmp_path); qtbot.addWidget(s)   # NullOcr par défaut
+    s.load_path(str(src)); s.analyze()
+    qtbot.waitUntil(lambda: s.session is not None, timeout=5000)
+    res = s.run_redact(when=datetime(2026, 1, 2, 3, 4, 5))
+    assert fitz.open(str(res.output_path))[0].get_image_info() == []

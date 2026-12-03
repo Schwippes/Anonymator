@@ -232,8 +232,10 @@ docs/                 ETAT-PROJET.md (ce fichier), RELEASE.md, DOCUMENTATION.md 
 - **GLiNER tronque > ~384 tokens** : découper le texte **avant** le NER (piège rencontré sur PDF).
 - **Exe windowed** : `sys.stdout`/`sys.stderr` sont `None` → garde-fou dans `anonymator/__main__.py`.
 - **PDF** : PDF **natifs uniquement** (refusés dès qu'**une** page est scannée ou en texte vectorisé ;
-  contournement : exporter en `.png` et passer par le mode Image). Au caviardage, **toutes les images sont
-  retirées** (logos compris), faute d'OCR des images d'un PDF ; le rapport d'audit les compte. **2 modes** (rédaction juridique = destruction réelle via PyMuPDF + extraction texte), **revue visuelle
+  contournement : exporter en `.png` et passer par le mode Image). Le texte des **images posées dans les
+  pages** est lu par l'OCR de l'écran Image (`files/pdf/image_ocr.py`) et passe en revue comme le reste ; le
+  caviardage n'efface que la zone visée dans le bitmap. Sans moteur OCR, les images sont retirées du PDF
+  caviardé (comptées au rapport d'audit). Une image sans texte (photo) reste : zone manuelle. **2 modes** (rédaction juridique = destruction réelle via PyMuPDF + extraction texte), **revue visuelle
   obligatoire** avant destruction ; propagation tout-document des valeurs confirmées + ordre de lecture.
   PyMuPDF isolé dans `anonymator/files/pdf/`.
 - **Office .docx/.pptx** : remap mutualisé, **revue par liste d'entités** (pas de rendu visuel), couverture cœur +

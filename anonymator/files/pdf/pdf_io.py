@@ -10,19 +10,28 @@ from anonymator.report.audit import AuditReport
 from anonymator.output_naming import anonymized_path
 from anonymator.files import txt_io
 from anonymator.files.anonymize_file import FileResult
-from anonymator.files.pdf import extract, redact, render, propagate
+from anonymator.files.pdf import extract, image_ocr, redact, render, propagate
 from anonymator.files.textlayer import WordBox, PageScan  # noqa: F401
 
 Rect = tuple[float, float, float, float]
 
 
-def scan_pdf(path: Path, ner: NerDetector, ref: Referential) -> list[PageScan]:
+def scan_pdf(path: Path, ner: NerDetector, ref: Referential,
+             ocr=None) -> list[PageScan]:
     """Extrait chaque page (texte plat + boîtes) et détecte les entités.
+
+    `ocr` fourni, le texte des images de chaque page est lu et ajouté à sa
+    couche texte (cf. `image_ocr`) : ce qui y est détecté passe en revue et est
+    caviardé comme le reste.
     Lève ScannedPdfNotSupported / EncryptedPdfError / CorruptPdfError."""
     doc = extract.open_document(path)
     try:
         extract.ensure_native(doc)
         pages = extract.extract_pages(doc)
+        if ocr is not None:
+            pages = [image_ocr.with_image_text(
+                         pt, image_ocr.read_images(doc[pt.page_index], ocr, pt.words))
+                     for pt in pages]
     finally:
         doc.close()
     per_page = [detect_long(pt.text, ner, ref) for pt in pages]
@@ -79,13 +88,15 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
                          output_dir: Path, when: datetime,
                          ner: NerDetector | None = None,
                          ref: Referential | None = None,
-                         report: AuditReport | None = None) -> Path:
+                         report: AuditReport | None = None,
+                         remove_images: bool = False) -> Path:
     """Mode rédaction : caviarde les rectangles retenus par page, nettoie ce qui
     vit hors du flux de page, purge les métadonnées, sauvegarde. L'original
     n'est jamais modifié.
 
-    Les images sont retirées de toutes les pages (cf. `redact.remove_images`) :
-    leur contenu n'est pas analysé.
+    `remove_images` : à demander quand l'analyse n'a pas pu lire les images
+    (moteur OCR absent) ; elles sont alors retirées de toutes les pages, sans
+    quoi leur contenu sortirait sans examen (cf. `redact.remove_images`).
 
     `ner`/`ref` fournis, les annotations et les titres de signets passent par la
     détection ; les pièces jointes sont retirées dans tous les cas. Ces trois
@@ -99,7 +110,8 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
             rects = rects_by_page.get(i, [])
             if rects:
                 redact.redact_page(page, rects)
-        redact.remove_images(doc, report)
+        if remove_images:
+            redact.remove_images(doc, report)
         if ner is not None and ref is not None:
             redact.scrub_annotations(doc, ner, ref, report)
             redact.scrub_toc(doc, ner, ref, report)

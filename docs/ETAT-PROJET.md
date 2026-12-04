@@ -25,7 +25,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | Tags posés | `v0.2.0` → `v0.10.0`, sans trou (`v0.5.2` n'a jamais existé : son contenu est parti en `v0.6.0`) |
 | Diffusé sur pCloud | **`v0.8.1`** — la `v0.9.1` est buildée mais **pas encore déposée** ; la `v0.10.0` n'est **pas buildée** (voir « À faire en premier ») |
 | `main` depuis `v0.12.0` | rien |
-| Tests | `930 passed, 8 deselected` sur `main` (relevé du 2026-12-03 pour la `v0.11.0`, Linux). Voir l'encadré ci-dessous |
+| Tests | `1131 passed, 1 failed, 15 deselected` sur le PC de build (2026-12-04, `v0.12.0` ; l'échec, un test qui voyait le vrai cache GLiNER du poste, est corrigé dans le commit de release). Les 15 désélectionnés sont les tests `integration`. Voir l'encadré ci-dessous |
 
 > ⚠️ **Nombre de tests.** Ce fichier a longtemps affiché des comptes faux ou figés (637, 815, 826…). Le compte
 > dépend de la branche et des paquets installés. **Ne pas se fier aux nombres absolus** des plans ou de ce

@@ -70,6 +70,7 @@ class _FakeWin:
     def resize(self, *a): pass
     def show(self): self.ordre.append("show")
     def offer_registration(self): self.ordre.append("registration")
+    def report_unreadable_settings(self): pass
 
 
 class _FakeApp:

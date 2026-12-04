@@ -1,3 +1,4 @@
+import pytest
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -25,85 +26,89 @@ def test_cache_dir_uses_hf_home(monkeypatch, tmp_path):
     d = model_cache_dir()
     assert str(d).startswith(str(tmp_path / "hub"))
 
-def _cache(tmp_path, *files: str):
-    """Fabrique un cache HuggingFace factice contenant `files` dans l'instantané."""
-    cache = tmp_path / "models--urchade--gliner_multi-v2.1"
-    snap = cache / "snapshots" / "abc123"; snap.mkdir(parents=True)
+def _snap(hub, repo, files, rev="abc123", ref=True):
+    """Instantané factice d'un dépôt dans le cache HuggingFace `hub`."""
+    cache = hub / f"models--{repo.replace('/', '--')}"
+    snap = cache / "snapshots" / rev; snap.mkdir(parents=True)
+    if ref:
+        (cache / "refs").mkdir(exist_ok=True); (cache / "refs" / "main").write_text(rev)
     for name in files:
         (snap / name).write_bytes(b"x" * 10)
     return cache
 
 
-def test_available_when_snapshots_exist(tmp_path):
-    cache = _cache(tmp_path, "pytorch_model.bin", "gliner_config.json")
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert is_model_available() is True
-
-def test_unavailable_when_dir_absent(tmp_path):
-    with patch("anonymator.core.model_status.model_cache_dir",
-               return_value=tmp_path / "absent"):
-        assert is_model_available() is False
+MODEL_OK = ("gliner_config.json", "model.safetensors")
+BACKBONE_OK = ("config.json", "spm.model", "tokenizer_config.json")
 
 
-def test_unavailable_when_snapshot_revision_is_empty(tmp_path):
-    """Téléchargement interrompu : `snapshots/<rev>/` est créé mais reste vide,
-    les octets sont dans des blobs `.incomplete`. L'écran affichait alors
-    « ✅ Installé (0 Mo) » et l'app se croyait en mode complet."""
-    cache = _cache(tmp_path)                       # instantané vide
-    blobs = cache / "blobs"; blobs.mkdir()
-    (blobs / "14208dbc.f9a062f6.incomplete").write_bytes(b"x" * 1024)
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert is_model_available() is False
+@pytest.fixture
+def hub(tmp_path, monkeypatch):
+    monkeypatch.setenv("HUGGINGFACE_HUB_CACHE", str(tmp_path))
+    return tmp_path
 
 
-def test_unavailable_when_weights_missing(tmp_path):
-    """Instantané partiel : la config est là, pas les poids → inchargeable."""
-    cache = _cache(tmp_path, "gliner_config.json", "tokenizer.json")
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert is_model_available() is False
+def test_available_when_model_and_backbone_complete(hub):
+    _snap(hub, MODEL_NAME, MODEL_OK)
+    _snap(hub, "microsoft/mdeberta-v3-base", BACKBONE_OK)
+    assert is_model_available() is True
 
 
-def test_available_with_safetensors_weights(tmp_path):
-    cache = _cache(tmp_path, "model.safetensors")
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert is_model_available() is True
+def test_unavailable_without_backbone_tokenizer(hub):
+    """Le dépôt GLiNER n'a pas de tokenizer : sans celui du socle en cache,
+    la première analyse partait le chercher sur huggingface.co."""
+    _snap(hub, MODEL_NAME, MODEL_OK)
+    assert is_model_available() is False
 
 
-def test_installed_size_none_when_absent(tmp_path):
+def test_unavailable_when_dir_absent(hub):
+    assert is_model_available() is False
+
+
+def test_unavailable_when_snapshot_revision_is_empty(hub):
+    """Téléchargement interrompu : `snapshots/<rev>/` existe mais vide."""
+    cache = _snap(hub, MODEL_NAME, ())
+    _snap(hub, "microsoft/mdeberta-v3-base", BACKBONE_OK)
+    (cache / "blobs").mkdir()
+    (cache / "blobs" / "14208dbc.incomplete").write_bytes(b"x" * 1024)
+    assert is_model_available() is False
+
+
+def test_unavailable_with_only_one_weight_file(hub):
+    """Fichiers téléchargés en parallèle : le .bin arrivé seul ne suffit pas
+    (« Installé » s'affichait, puis la 1re analyse retéléchargeait 1,1 Go)."""
+    _snap(hub, MODEL_NAME, ("gliner_config.json", "pytorch_model.bin"))
+    _snap(hub, "microsoft/mdeberta-v3-base", BACKBONE_OK)
+    assert is_model_available() is False
+
+
+def test_unavailable_without_gliner_config(hub):
+    _snap(hub, MODEL_NAME, ("model.safetensors",))
+    _snap(hub, "microsoft/mdeberta-v3-base", BACKBONE_OK)
+    assert is_model_available() is False
+
+
+def test_snapshot_follows_refs_main(hub):
+    from anonymator.core.model_status import model_snapshot
+    _snap(hub, MODEL_NAME, MODEL_OK, rev="aaa", ref=False)
+    _snap(hub, MODEL_NAME, MODEL_OK, rev="zzz")
+    assert model_snapshot().name == "zzz"
+
+
+def test_installed_size_none_when_absent(hub):
     from anonymator.core.model_status import installed_size
-    with patch("anonymator.core.model_status.model_cache_dir",
-               return_value=tmp_path / "absent"):
-        assert installed_size() is None
+    assert installed_size() is None
 
 
-def test_installed_size_sums_blobs(tmp_path):
+def test_installed_size_sums_used_files(hub):
     from anonymator.core.model_status import installed_size
-    cache = _cache(tmp_path, "pytorch_model.bin")
-    blobs = cache / "blobs"; blobs.mkdir()
-    (blobs / "a").write_bytes(b"x" * 100)
-    (blobs / "b").write_bytes(b"y" * 50)
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert installed_size() == 150
+    _snap(hub, MODEL_NAME, MODEL_OK)
+    _snap(hub, "microsoft/mdeberta-v3-base", BACKBONE_OK)
+    assert installed_size() == 50
 
 
-def test_installed_size_falls_back_to_snapshots_when_blobs_empty(tmp_path):
-    # Windows sans lien symbolique : blobs/ vide, vrais fichiers dans snapshots/
-    from anonymator.core.model_status import installed_size
-    cache = tmp_path / "models--urchade--gliner_multi-v2.1"
-    snap = cache / "snapshots" / "abc"; snap.mkdir(parents=True)
-    (cache / "blobs").mkdir()  # existe mais vide
-    (snap / "model.safetensors").write_bytes(b"x" * 200)
-    (snap / "config.json").write_bytes(b"y" * 25)
-    with patch("anonymator.core.model_status.model_cache_dir", return_value=cache):
-        assert installed_size() == 225
-
-
-def test_announced_download_size_is_derived_from_repo_size():
-    """Le libellé annoncé était figé à « ~300 Mo » alors que le dépôt embarque
-    les poids en double (pytorch_model.bin + model.safetensors)."""
+def test_announced_download_size_only_counts_used_files():
+    """Seul model.safetensors sert : le .bin doublait le téléchargement."""
     from anonymator.core.model_status import (MODEL_DOWNLOAD_SIZE,
                                               MODEL_DOWNLOAD_SIZE_BYTES)
-    assert MODEL_DOWNLOAD_SIZE_BYTES == 2_311_737_240
-    # C'est précisément ce dépassement qui provoquait l'OverflowError.
-    assert MODEL_DOWNLOAD_SIZE_BYTES > 2 ** 31 - 1
-    assert MODEL_DOWNLOAD_SIZE == "~2,2 Go"
+    assert 1_155_830_112 < MODEL_DOWNLOAD_SIZE_BYTES < 1_200_000_000
+    assert MODEL_DOWNLOAD_SIZE == "~1,1 Go"

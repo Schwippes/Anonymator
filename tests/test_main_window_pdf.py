@@ -16,7 +16,8 @@ def test_apply_prefs_updates_pdf_ref(qtbot, tmp_path):
     with patch("anonymator.ui.main_window.is_model_available", return_value=True):
         w = MainWindow(prefs_path=tmp_path / "p.json")
         qtbot.addWidget(w)
-    sentinel = object()
+    from anonymator.referential import Referential
+    sentinel = Referential.load_default()
     w.ref = sentinel
     with patch.object(w, "_build_ref", return_value=sentinel):
         w._apply_prefs()

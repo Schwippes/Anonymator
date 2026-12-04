@@ -1,7 +1,8 @@
 from PySide6.QtCore import Signal
+from pathlib import Path
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                                QPushButton, QLabel, QComboBox, QLineEdit,
-                               QFileDialog, QScrollArea, QProgressBar)
+                               QFileDialog, QScrollArea, QProgressBar, QMessageBox)
 from anonymator.ui.components.header import HeaderBand
 from anonymator.ui.components.nav_band import NavBand
 from anonymator.ui.components.cards import Card
@@ -14,9 +15,11 @@ from anonymator.core.model_status import (is_model_available, installed_size,
 from anonymator.ui.download_worker import DownloadWorker
 from anonymator.ui.worker_owner import WorkerOwnerMixin
 
-_TYPES = ["PERSON", "ADDRESS", "ORG", "EMAIL", "PHONE", "IBAN", "BIC",
-          "SIREN", "SIRET", "NIR", "POSTAL_CODE", "BIRTHDATE", "URL",
-          "LOGIN", "PASSWORD"]
+# Types réglables : tous ceux du référentiel, sauf les deux qui ne relèvent
+# pas de la détection automatique (règles internes, masquage manuel). La liste
+# figée qui tenait lieu de référence avait oublié le n° de TVA.
+_NOT_SETTABLE = {"REGLE_INTERNE", "MASK"}
+_TYPES = [c for c in Referential.load_default().codes() if c not in _NOT_SETTABLE]
 
 # Fermeture pendant un téléchargement : délai laissé à l'annulation coopérative,
 # puis au thread tué de force. Bornés, pour que la fenêtre se ferme dans tous les cas.
@@ -58,6 +61,11 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         general.body.addWidget(QLabel("Dossier de sortie"))
         row = QHBoxLayout()
         self.dir_edit = QLineEdit(prefs.output_dir or "")
+        self.dir_edit.setPlaceholderText("À côté du fichier d'origine")
+        # Saisie à la main : enregistrée à la validation. Avant, seul le bouton
+        # « Choisir… » enregistrait ; un chemin tapé restait affiché mais les
+        # fichiers partaient à côté de l'original.
+        self.dir_edit.editingFinished.connect(self._dir_typed)
         btn_dir = QPushButton("Choisir…"); btn_dir.setObjectName("secondary")
         btn_dir.clicked.connect(self._choose_dir)
         row.addWidget(self.dir_edit); row.addWidget(btn_dir)
@@ -76,6 +84,10 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
             grid.addWidget(card, i // 2, i % 2)
             self._type_toggles[code] = card.toggle
         types_card.body.addLayout(grid)
+        self.btn_defaults = QPushButton("Rétablir les types par défaut")
+        self.btn_defaults.setObjectName("secondary")
+        self.btn_defaults.clicked.connect(self.restore_default_types)
+        types_card.body.addWidget(self.btn_defaults)
         body.addWidget(types_card)
         self._refresh_type_count()
 
@@ -112,6 +124,9 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
             size = installed_size() or 0
             self.model_status_label.setText(f"✅ Installé ({self._human_mb(size)})")
             self.btn_model.setText("Réparer (re-télécharger)")
+        elif model_cache_dir().exists():
+            self.model_status_label.setText("⚠ Incomplet (téléchargement interrompu ?)")
+            self.btn_model.setText("Terminer le téléchargement")
         else:
             self.model_status_label.setText("⬜ Non installé")
             self.btn_model.setText("Télécharger")
@@ -124,7 +139,8 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         self.model_progress.setVisible(True)
         self.model_progress.setRange(0, 0)
         self.model_dl_status.setText("Démarrage…")
-        self._dl_worker = DownloadWorker()
+        # Modèle déjà complet : « Réparer » retélécharge vraiment les fichiers.
+        self._dl_worker = DownloadWorker(force=is_model_available())
         self._dl_worker.progress.connect(self._on_model_progress)
         self._dl_worker.status.connect(self.model_dl_status.setText)
         self._dl_worker.download_finished.connect(self._on_model_finished)
@@ -163,7 +179,7 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         `quit()` ne fait que demander la sortie d'une boucle d'événements : le
         worker est bloqué dans `snapshot_download` et ne la voit jamais passer,
         si bien que le `wait()` qui suivait gelait la fenêtre jusqu'à la fin des
-        ~2,2 Go. On demande donc une annulation coopérative, levée au prochain
+        ~1,1 Go. On demande donc une annulation coopérative, levée au prochain
         incrément d'octets, avec `terminate()` en dernier recours si la requête
         réseau reste bloquée sans rien recevoir."""
         worker = self._dl_worker
@@ -182,6 +198,17 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         self.prefs.theme = theme
         self.on_apply()
 
+    def restore_default_types(self):
+        """Efface les choix faits ici : chaque type reprend son état par défaut."""
+        self.prefs.entity_overrides.clear()
+        default = Referential.load_default()
+        for code, toggle in self._type_toggles.items():
+            toggle.blockSignals(True)
+            toggle.setChecked(default.is_active(code))
+            toggle.blockSignals(False)
+        self._refresh_type_count()
+        self.on_apply()
+
     def _refresh_type_count(self):
         n = sum(1 for t in self._type_toggles.values() if t.isChecked())
         self.count_badge.setText(f"{n} / {len(_TYPES)} actifs")
@@ -190,6 +217,23 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         self.prefs.entity_overrides[code] = active
         self._refresh_type_count()
         self.on_apply()
+
+    def _dir_typed(self):
+        text = self.dir_edit.text().strip()
+        if not text:
+            if self.prefs.output_dir is not None:
+                self.prefs.output_dir = None; self.on_apply()
+            return
+        if text == (self.prefs.output_dir or ""):
+            return
+        if not Path(text).is_dir():
+            QMessageBox.warning(
+                self, "Dossier introuvable",
+                f"Le dossier « {text} » n'existe pas. Le dossier de sortie reste :\n"
+                f"{self.prefs.output_dir or 'à côté du fichier d’origine'}")
+            self.dir_edit.setText(self.prefs.output_dir or "")
+            return
+        self.prefs.output_dir = text; self.on_apply()
 
     def _choose_dir(self):
         path = QFileDialog.getExistingDirectory(self, "Dossier de sortie")

@@ -11,6 +11,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
+from anonymator.output_naming import resolve_output_dir
 from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout,
                                QPushButton, QLabel, QFileDialog, QMessageBox,
                                QTreeWidget, QTreeWidgetItem, QHeaderView)
@@ -354,8 +355,7 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
             self.path, rects, out_dir, when or datetime.now())
 
     def _default_output_dir(self) -> Path:
-        configured = getattr(self.prefs, "output_dir", "") or ""
-        return Path(configured) if configured else self.path.parent
+        return resolve_output_dir(getattr(self.prefs, "output_dir", None), self.path)
 
     def _redact_clicked(self) -> None:
         if self.session is None:

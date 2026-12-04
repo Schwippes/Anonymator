@@ -17,6 +17,7 @@ from anonymator.ui.pdf_screen import PdfScreen
 from anonymator.ui.image_screen import ImageScreen
 from anonymator.ui.settings_screen import SettingsScreen
 from anonymator.ui.rules_screen import RulesScreen
+from anonymator.ui.components.banner import DisabledTypesBanner
 from anonymator.ui.about_screen import AboutScreen
 from anonymator.ui.reply_screen import ReplyScreen
 from anonymator.pseudonyms import PseudonymTable
@@ -101,8 +102,34 @@ class MainWindow(QMainWindow):
                   self.rules_screen, self.about_screen, self.reply_screen):
             self.stack.addWidget(w)
         self.table_changed()
+        self._refresh_types_banners()
 
         self.settings_screen.model_ready.connect(self._on_model_ready)
+
+    # ---------- types désactivés dans Réglages ----------
+    _WORK_SCREENS = ("text_screen", "file_screen", "pdf_screen", "image_screen")
+
+    def disabled_default_types(self) -> list[str]:
+        """Libellés des types actifs par défaut mais coupés par l'utilisateur."""
+        default = Referential.load_default()
+        return [self.ref.label_for(c) for c in self.ref.codes()
+                if default.is_active(c) and not self.ref.is_active(c)]
+
+    def _types_banner(self, screen) -> DisabledTypesBanner:
+        banner = getattr(screen, "types_banner", None)
+        if banner is None:
+            banner = DisabledTypesBanner(on_settings=self.show_settings)
+            layout = screen.banner.parentWidget().layout()
+            layout.insertWidget(layout.indexOf(screen.banner) + 1, banner)
+            screen.types_banner = banner
+        return banner
+
+    def _refresh_types_banners(self):
+        labels = self.disabled_default_types()
+        for attr in self._WORK_SCREENS:
+            screen = getattr(self, attr, None)
+            if screen is not None:
+                self._types_banner(screen).set_disabled(labels)
 
     # ---------- écrans de travail (reconstruits par la remise à zéro) ----------
     def _new_text_screen(self):
@@ -160,6 +187,7 @@ class MainWindow(QMainWindow):
         idx = self.stack.indexOf(old)
         self.stack.insertWidget(idx, new)
         setattr(self, attr, new)
+        self._types_banner(new).set_disabled(self.disabled_default_types())
         if self.stack.currentWidget() is old:
             self.stack.setCurrentWidget(new)
         self.stack.removeWidget(old)
@@ -258,6 +286,7 @@ class MainWindow(QMainWindow):
         self.file_screen.ref = self.ref
         self.pdf_screen.ref = self.ref
         self.image_screen.ref = self.ref
+        self._refresh_types_banners()
         self._apply_theme()
         if theme_changed:
             # reconstruire hors du callback du combo (évite de détruire le
@@ -267,6 +296,25 @@ class MainWindow(QMainWindow):
     def _retheme(self):
         self._build_screens()
         self.show_home()
+
+    def unreadable_settings(self) -> list[Path]:
+        """Fichiers de réglages trouvés illisibles au démarrage et mis de côté."""
+        found = [self.prefs.set_aside, getattr(self.ref.user_rules, "set_aside", None)]
+        return [p for p in found if p is not None]
+
+    def report_unreadable_settings(self):
+        """Prévient, une fois la fenêtre affichée, qu'un fichier de réglages
+        illisible a été remplacé par les valeurs par défaut. Pour les règles,
+        c'est important : des règles « masquer » perdues = des termes en clair."""
+        files = self.unreadable_settings()
+        if files:
+            QTimer.singleShot(0, lambda: QMessageBox.warning(
+                self, "Réglages illisibles",
+                "Un fichier de réglages était abîmé (coupure pendant un "
+                "enregistrement ?). L'application repart des valeurs par défaut "
+                "pour ce fichier : vérifiez les Réglages et les Règles.\n\n"
+                "L'ancien fichier a été mis de côté :\n"
+                + "\n".join(str(p) for p in files)))
 
     def offer_registration(self):
         """Invitation à s'enregistrer, une fois la fenêtre affichée."""

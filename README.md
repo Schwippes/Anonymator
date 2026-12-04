@@ -17,7 +17,7 @@ Détecte et remplace les données personnelles (noms, emails, IBAN, numéros de 
 2. Lancer le fichier `.exe` situé **à la racine** du dossier dézippé — c'est le seul, et il
    porte le nom de votre édition.
 3. Au **premier lancement**, l'application propose de télécharger le modèle de détection
-   GLiNER (~2,2 Go). Une connexion Internet est nécessaire pour cette seule étape ; les
+   GLiNER (~1,1 Go). Une connexion Internet est nécessaire pour cette seule étape ; les
    lancements suivants fonctionnent hors-ligne.
    Sans le modèle, l'application démarre quand même en **mode dégradé** : les détections par
    règles (e-mail, téléphone, IBAN, SIREN/SIRET, NIR, mots de passe…) restent opérationnelles,
@@ -114,7 +114,7 @@ fictives), `LICENSE` et `_internal/` (composants techniques — ne rien y modifi
 
 | Symptôme | Solution |
 |----------|----------|
-| Téléchargement très lent au 1er lancement | Connexion Internet requise (~2,2 Go) ; patienter |
+| Téléchargement très lent au 1er lancement | Connexion Internet requise (~1,1 Go) ; patienter |
 | Échec du téléchargement : `CERTIFICATE_VERIFY_FAILED` | Antivirus inspectant le HTTPS (Norton, Kaspersky…). L'app valide via le magasin de certificats Windows depuis la v0.4.3 ; sinon, ajouter une exception pour l'exécutable |
 | Fichier CSV mal parsé | Vérifier encodage (Latin-1/UTF-8) et séparateur |
 | `.pdf` scanné (image seule) | Non supporté en mode PDF — message clair, aucun plantage. Contournement : exporter la page en `.png` et passer par le mode Image |

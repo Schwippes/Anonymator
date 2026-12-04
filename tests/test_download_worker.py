@@ -7,7 +7,7 @@ _BIG = 3 * 1024 ** 3          # 3 Gio : au-delà de la limite d'un int C++ 32 bi
 
 
 def test_worker_emits_progress_and_finished(qtbot, monkeypatch):
-    def fake_download(on_progress=None, on_status=None, should_cancel=None):
+    def fake_download(on_progress=None, on_status=None, should_cancel=None, **kw):
         if on_status:
             on_status("Téléchargement…")
         if on_progress:
@@ -29,7 +29,7 @@ def test_worker_progress_carries_sizes_above_int32(qtbot, monkeypatch):
     signal intacts. Avec un `Signal(int, int)` (int C++ 32 bits) shiboken
     déborde, lève un OverflowError hors du try/except du worker et transmet une
     valeur négative tronquée."""
-    def fake_download(on_progress=None, on_status=None, should_cancel=None):
+    def fake_download(on_progress=None, on_status=None, should_cancel=None, **kw):
         on_progress(_BIG // 2, _BIG)
 
     monkeypatch.setattr(download_worker, "download_model", fake_download)
@@ -43,7 +43,7 @@ def test_worker_progress_carries_sizes_above_int32(qtbot, monkeypatch):
 
 
 def test_worker_emits_error(qtbot, monkeypatch):
-    def boom(on_progress=None, on_status=None, should_cancel=None):
+    def boom(on_progress=None, on_status=None, should_cancel=None, **kw):
         raise RuntimeError("pas de réseau")
 
     monkeypatch.setattr(download_worker, "download_model", boom)
@@ -61,7 +61,7 @@ def test_worker_cancel_stops_the_download_without_error(qtbot, monkeypatch):
     suivant et le worker s'arrête en silence."""
     seen = []
 
-    def fake_download(on_progress=None, on_status=None, should_cancel=None):
+    def fake_download(on_progress=None, on_status=None, should_cancel=None, **kw):
         from anonymator.core.model_download import DownloadCancelled
         for _ in range(1000):
             seen.append(1)

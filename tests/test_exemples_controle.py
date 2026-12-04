@@ -134,3 +134,30 @@ def test_la_photo_d_exemple_porte_ses_metadonnees_et_la_gomme_sa_ligne():
 
 def test_un_message_d_erreur_ordinaire_passe_tel_quel():
     assert worker_error_message(ValueError("autre")) == "autre"
+
+
+# --- Réglages ---
+
+def test_facture_tva_masquee_et_type_reglable(tmp_path):
+    from anonymator.ui.settings_screen import _TYPES
+    assert "VAT" in _TYPES
+    res = anonymize_file(EX / "facture_tva_demo.txt", FakeNer({}), _ref(),
+                         tmp_path, WHEN)
+    out = res.output_path.read_text(encoding="utf-8")
+    assert "987 654 324" not in out and "[TVA]" in out
+
+
+@pytest.mark.parametrize("nom", ["preferences_abimees_demo.json",
+                                 "regles_abimees_demo.json"])
+def test_reglages_abimes_mis_de_cote(tmp_path, nom):
+    import json
+    from anonymator.ui.preferences import Preferences
+    from anonymator.user_rules import UserRules
+    with pytest.raises(json.JSONDecodeError):
+        json.loads((EX / nom).read_text(encoding="utf-8"))
+    cible = tmp_path / nom
+    cible.write_bytes((EX / nom).read_bytes())
+    if nom.startswith("preferences"):
+        assert Preferences.load(cible).set_aside is not None
+    else:
+        assert UserRules.load(cible).set_aside is not None

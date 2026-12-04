@@ -1,6 +1,7 @@
 # anonymator/ui/pdf_screen.py
 from datetime import datetime
 from pathlib import Path
+from anonymator.output_naming import resolve_output_dir
 from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QPushButton,
                                QLabel, QFileDialog, QMessageBox, QTreeWidget,
                                QTreeWidgetItem, QHeaderView)
@@ -386,7 +387,7 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
     def run_redact(self, when: datetime | None = None) -> FileResult | None:
         if self.session is None or not self.path:
             return None
-        out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
+        out_dir = resolve_output_dir(self.prefs.output_dir, self.path)
         when = when or datetime.now()
         ref = self._export_ref()
         labels = None
@@ -452,7 +453,7 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
     def run_text(self, when: datetime | None = None) -> FileResult | None:
         if not self.path:
             return None
-        out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
+        out_dir = resolve_output_dir(self.prefs.output_dir, self.path)
         when = when or datetime.now()
         # Après analyse, on masque l'ensemble retenu de la session (décochages
         # de la revue honorés) — cohérent avec le mode caviardage. Sans session
@@ -487,7 +488,11 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
             + "\n\nContinuer ?")
         if confirm != QMessageBox.Yes:
             return
-        res = self.run_redact()
+        try:
+            res = self.run_redact()
+        except OSError as exc:          # dossier de sortie absent, disque plein…
+            QMessageBox.warning(self, "Enregistrement impossible", str(exc))
+            return
         if res is not None:
             msg = f"Fichier enregistré :\n{res.output_path}"
             n_images = sum(r["occurrences"] for r in res.report.to_rows()
@@ -517,7 +522,11 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
                 "(PDF) ».\n\nContinuer l'export en .txt ?")
             if confirm != QMessageBox.Yes:
                 return
-        res = self.run_text()
+        try:
+            res = self.run_text()
+        except OSError as exc:
+            QMessageBox.warning(self, "Enregistrement impossible", str(exc))
+            return
         if res is not None:
             QMessageBox.information(self, "Texte extrait",
                                     f"Fichier enregistré :\n{res.output_path}")

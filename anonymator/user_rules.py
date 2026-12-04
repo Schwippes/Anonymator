@@ -1,8 +1,8 @@
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from anonymator.core.jsonstore import read_json_dict, write_json_atomic
 from anonymator.model import Entity
 
 
@@ -46,6 +46,8 @@ class Rule:
 class UserRules:
     def __init__(self, rules: list[Rule]):
         self.rules = rules
+        # Copie mise de côté si le fichier était illisible (cf. load).
+        self.set_aside: Path | None = None
         self._compiled: list[tuple[Rule, "re.Pattern"]] = []
         self.invalid: list[Rule] = []
         for r in rules:
@@ -81,20 +83,25 @@ class UserRules:
     @classmethod
     def load(cls, path: Path,
              fallback_terms: list[str] | None = None) -> "UserRules":
-        if path.exists():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            return cls.from_dicts(data.get("rules", []))
+        """Fichier illisible : mis de côté (cf. core/jsonstore), on repart de
+        l'état d'une première installation et `set_aside` le signale (l'écran
+        principal prévient l'utilisateur au démarrage)."""
+        res = read_json_dict(path)
+        if res.data is not None:
+            rules = res.data.get("rules", [])
+            if not isinstance(rules, list):
+                rules = []
+            return cls.from_dicts([d for d in rules if isinstance(d, dict)])
         rules = [Rule("simple", t, "keep", True, "importé de la liste d'exclusion")
                  for t in (fallback_terms or [])]
         obj = cls(rules)
-        obj.save(path)
+        if res.set_aside is not None or not path.exists():
+            obj.save(path)
+        obj.set_aside = res.set_aside
         return obj
 
     def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"rules": self.to_dicts()},
-                                   ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+        write_json_atomic(path, {"rules": self.to_dicts()})
 
 
 def detect_forced(text: str, rules: UserRules) -> list[Entity]:

@@ -121,12 +121,17 @@ def build_window() -> MainWindow:
 
 def main() -> int:
     ensure_std_streams()
+    # Application locale : aucun accès à huggingface.co hors du téléchargement
+    # explicite du modèle dans les Réglages (cf. core/hub_mode).
+    from anonymator.core import hub_mode
+    hub_mode.set_offline(True)
     install_os_trust_store()
     app = QApplication(sys.argv)
     install_excepthook()
     win = build_window()
     win.resize(900, 700)
     win.show()
+    win.report_unreadable_settings()
     win.offer_registration()
     return app.exec()
 

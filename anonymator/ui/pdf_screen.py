@@ -194,34 +194,45 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
             self.load_path(path)
 
     def load_path(self, path: str):
+        path = Path(path)
+        is_pdf = path.suffix.lower() == ".pdf"
+        # Lire d'abord, effacer ensuite : un PDF corrompu, chiffré ou
+        # inaccessible laisse intacts le document en cours et la table des
+        # pseudonymes (sinon plus moyen de remettre les vrais noms).
+        page_count = 0
+        if is_pdf:
+            try:
+                page_count = pdf_io.page_count(path)
+            except (CorruptPdfError, EncryptedPdfError, OSError) as e:
+                QMessageBox.warning(self, "PDF non exploitable", str(e))
+                return
         # Nouveau document : la table des pseudonymes du précédent est effacée.
         if self.on_new_document is not None:
             self.on_new_document()
-        self.path = Path(path)
+        self.path = path
         self.session = None
         self._png_cache = {}
         self._page_count = 0
         self.canvas.clear()
         self.side.hide(); self.pager_widget.hide()
         self.btn_zone.setChecked(False)
-        is_pdf = self.path.suffix.lower() == ".pdf"
         self.btn_review.setEnabled(is_pdf)
         self.name_label.setText(self.path.name)
         if not is_pdf:
             self.meta_label.setText("Fichier PDF — cliquez « Analyser »")
             return
-        # Aperçu immédiat (non caviardé, sans modèle) : confirme que le PDF est
-        # lisible et lève tout de suite corrompu/chiffré via un message explicite.
+        # Aperçu immédiat (non caviardé, sans modèle).
+        self._page_count = page_count
+        self.page = 0
         try:
-            self._page_count = pdf_io.page_count(self.path)
-            self.page = 0
             self._render_page()
-            self._show_pager()
-            self.meta_label.setText(
-                f"{self._page_count} page(s) — cliquez « Analyser » pour détecter")
         except (CorruptPdfError, EncryptedPdfError) as e:
             self.meta_label.setText("PDF non exploitable")
             QMessageBox.warning(self, "PDF non exploitable", str(e))
+            return
+        self._show_pager()
+        self.meta_label.setText(
+            f"{self._page_count} page(s) — cliquez « Analyser » pour détecter")
 
     # ---------- analyse ----------
     def analyze(self):

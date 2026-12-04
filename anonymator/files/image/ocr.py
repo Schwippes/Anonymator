@@ -252,8 +252,13 @@ class RapidOcrEngine:
         scores = result.scores or ()
         lignes = list(zip(quads, txts, scores))
         boxes = _split_into_words(lignes, getattr(result, "word_results", None))
+        # Recalage sur les seules lignes couchées : une ligne debout garde sa
+        # boîte telle quelle — sa hauteur n'est pas celle d'une ligne de texte,
+        # l'élargir d'autant la ferait passer pour couchée.
         gray = np.asarray(img.convert("L"))
-        boxes = [OcrBox(b.text, _snap_to_ink(gray, b.rect), b.confidence, b.line)
+        debout = {i for i, (quad, _t, _s) in enumerate(lignes) if _is_upright(quad)}
+        boxes = [b if b.line in debout else
+                 OcrBox(b.text, _snap_to_ink(gray, b.rect), b.confidence, b.line)
                  for b in boxes]
         if scale == 1.0:
             return boxes

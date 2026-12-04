@@ -143,3 +143,50 @@ def test_la_cle_fausse_est_transmise_au_canevas_en_pointille(qtbot, tmp_path):
     screen = _ecran_cle_fausse(qtbot, tmp_path)
     assert screen.session.unconfirmed_entity_rects(0) != []
     assert screen.session.retained_entity_rects(0) == []
+
+
+def test_une_nouvelle_analyse_garde_les_zones_tracees(qtbot, tmp_path):
+    """Relancer « Analyser » effaçait les zones manuelles sans prévenir :
+    l'enregistrement suivant les laissait en clair."""
+    screen = _ecran(qtbot)
+    path = _image(tmp_path)
+    _analyser(screen, qtbot, path)
+    screen._on_manual_rect((5.0, 5.0, 25.0, 25.0))
+    premiere = screen.session
+    screen.analyze()
+    qtbot.waitUntil(lambda: screen.session is not premiere, timeout=10000)
+    assert screen.session.manual_rects(0) == [(5.0, 5.0, 25.0, 25.0)]
+
+
+def test_une_autre_image_repart_sans_zone(qtbot, tmp_path):
+    screen = _ecran(qtbot)
+    _analyser(screen, qtbot, _image(tmp_path))
+    screen._on_manual_rect((5.0, 5.0, 25.0, 25.0))
+    _analyser(screen, qtbot, _image(tmp_path, "autre.png"))
+    assert screen.session.manual_rects(0) == []
+
+
+def test_le_trace_n_est_possible_qu_apres_l_analyse(qtbot, tmp_path):
+    """Avant l'analyse, une zone tracée n'était gardée nulle part."""
+    screen = _ecran(qtbot)
+    screen.load_path(str(_image(tmp_path)))
+    assert not screen.btn_zone.isEnabled()
+    screen.analyze()
+    qtbot.waitUntil(lambda: screen.session is not None, timeout=10000)
+    assert screen.btn_zone.isEnabled()
+
+
+def test_un_echec_d_enregistrement_est_signale(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    screen = _ecran(qtbot)
+    _analyser(screen, qtbot, _image(tmp_path))
+    vus = []
+    monkeypatch.setattr(QMessageBox, "warning",
+                        lambda *a, **k: vus.append(a[1]))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+
+    def _echec(*a, **k):
+        raise PermissionError("accès refusé")
+    monkeypatch.setattr(screen, "run_redact", _echec)
+    screen._redact_clicked()
+    assert vus == ["Enregistrement impossible"]

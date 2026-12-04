@@ -10,9 +10,9 @@ from pathlib import Path
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from anonymator.core.chunking import detect_long
-from anonymator.files.image.layout import page_from_boxes
+from anonymator.files.image.orientation import page_upright
 from anonymator.files.image.redact import redact_image
-from anonymator.files.textlayer import PageScan
+from anonymator.files.textlayer import PageScan, propagate_across_pages
 from anonymator.ner import NerDetector
 from anonymator.output_naming import anonymized_path
 from anonymator.referential import Referential
@@ -38,8 +38,13 @@ def load_image(path: Path) -> Image.Image:
     ressortir l'image tournée, puisque le visualiseur n'aurait plus le tag pour
     la redresser.
 
-    D'une image animée, seule la première vue est lue — c'est celle que
-    l'utilisateur voit et croit anonymiser."""
+    La transparence est aplatie sur fond blanc, comme l'affiche une visionneuse :
+    sans cela, la conversion en RGB rendait visibles les couleurs cachées sous
+    les pixels transparents (une zone effacée à la gomme réapparaissait).
+
+    Une image à plusieurs pages (TIFF de scanner, image animée) est refusée :
+    seule la première serait anonymisée, les autres disparaîtraient de la
+    sortie sans que l'utilisateur le voie."""
     if path.suffix.lower() not in SUPPORTED_SUFFIXES:
         raise UnsupportedImageFormat(
             f"Format non supporté : {path.suffix}. "
@@ -47,11 +52,31 @@ def load_image(path: Path) -> Image.Image:
     try:
         img = Image.open(path)
         img.load()
-    except UnidentifiedImageError as exc:
+        frames = getattr(img, "n_frames", 1)
+    except Image.DecompressionBombError as exc:
+        raise CorruptImageError(
+            "Image trop grande pour être traitée sans risque "
+            "(plus de 180 millions de pixels)") from exc
+    except (UnidentifiedImageError, OSError, ValueError, TypeError,
+            SyntaxError, EOFError) as exc:
+        # Pillow lève selon le format OSError, mais aussi TypeError (TIFF
+        # tronqué), SyntaxError ou EOFError : tous valent « illisible ».
         raise CorruptImageError("Image illisible ou endommagée") from exc
-    except OSError as exc:
-        raise CorruptImageError("Image illisible ou endommagée") from exc
-    return ImageOps.exif_transpose(img).convert("RGB")
+    if frames > 1:
+        raise UnsupportedImageFormat(
+            f"Cette image contient {frames} pages ou vues : seule la "
+            "première serait anonymisée et les autres perdues. Enregistrez "
+            "chaque page dans un fichier séparé, puis anonymisez-les une à une.")
+    return _flatten(ImageOps.exif_transpose(img))
+
+
+def _flatten(img: Image.Image) -> Image.Image:
+    """RGB opaque ; la transparence est posée sur fond blanc."""
+    if "A" in img.mode or "transparency" in img.info:
+        rgba = img.convert("RGBA")
+        fond = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(fond, rgba).convert("RGB")
+    return img.convert("RGB")
 
 
 def strip_metadata(img: Image.Image) -> Image.Image:
@@ -76,13 +101,18 @@ def scan_image(path: Path, ocr, ner: NerDetector,
                ref: Referential) -> list[PageScan]:
     """Lit l'image, reconstruit sa couche de texte et y détecte les entités.
 
-    Rend une liste d'une seule page, pour que la session de revue spatiale —
-    écrite pour le PDF multi-pages — s'applique sans cas particulier.
+    L'image est relue redressée si son texte est couché ou à l'envers (cf.
+    `orientation`). Rend une liste d'une seule page, pour que la session de
+    revue spatiale — écrite pour le PDF multi-pages — s'applique sans cas
+    particulier.
 
     Lève UnsupportedImageFormat / CorruptImageError."""
     img = load_image(path)
-    page = page_from_boxes(ocr.read(img))
+    page = page_upright(ocr, img)
     entities = detect_long(page.text, ner, ref)
+    # Une valeur reconnue une fois est cherchée partout dans l'image : GLiNER
+    # ne voit pas toujours un nom à chacune de ses apparitions.
+    entities = propagate_across_pages([page], [entities])[0]
     return [PageScan(page.page_index, page.text, page.words, entities)]
 
 

@@ -4,6 +4,7 @@
 Le protocole permet trois choses : tester toute la chaîne hors ligne avec
 FakeOcr, offrir un mode dégradé avec NullOcr (tracé manuel seul), et changer de
 moteur sans toucher au reste du code."""
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,16 +18,22 @@ class OcrBox:
     text: str
     rect: Rect          # rectangle englobant, en pixels de l'image source
     confidence: float
+    # Ligne lue par le moteur (-1 : inconnue). Les mots d'une même ligne
+    # restent ensemble dans le texte plat, même quand la ligne penche : les
+    # regrouper par hauteur les mélangeait d'une ligne à l'autre.
+    line: int = -1
 
     @classmethod
-    def from_quad(cls, text: str, quad, confidence: float) -> "OcrBox":
+    def from_quad(cls, text: str, quad, confidence: float,
+                  line: int = -1) -> "OcrBox":
         """Réduit un quadrilatère (4 coins) à son rectangle englobant.
 
         Un englobant déborde toujours un peu : en caviardage, déborder est sûr,
         rogner ne l'est pas."""
         xs = [float(p[0]) for p in quad]
         ys = [float(p[1]) for p in quad]
-        return cls(text, (min(xs), min(ys), max(xs), max(ys)), float(confidence))
+        return cls(text, (min(xs), min(ys), max(xs), max(ys)), float(confidence),
+                   line)
 
 
 class OcrEngine(Protocol):
@@ -118,20 +125,97 @@ def _split_into_words(lignes, word_results) -> list[OcrBox]:
     `word_results` est une suite parallèle aux lignes : pour chacune, un tuple
     de triplets `(texte, score, quadrilatère)`. Un quadrilatère peut être absent
     — le moteur n'a pas su découper cette ligne. On garde alors sa boîte
-    entière : caviarder trop large reste sûr, perdre la zone ne l'est pas."""
+    entière : caviarder trop large reste sûr, perdre la zone ne l'est pas.
+
+    Même repli pour une ligne debout (plus haute que large) : le moteur la
+    tourne d'un quart de tour pour la lire et rend alors des boîtes de mots
+    placées comme si elle était couchée, donc à côté du texte."""
     if not word_results:
-        return [OcrBox.from_quad(t, q, s) for q, t, s in lignes]
+        return [OcrBox.from_quad(t, q, s, i)
+                for i, (q, t, s) in enumerate(lignes)]
 
     boxes: list[OcrBox] = []
     for index, (quad, texte, score) in enumerate(lignes):
         mots = word_results[index] if index < len(word_results) else None
         decoupables = [m for m in (mots or ())
                        if len(m) > 2 and m[2] and m[0]]
-        if mots and len(decoupables) == len([m for m in mots if m[0]]):
-            boxes.extend(OcrBox.from_quad(m[0], m[2], m[1]) for m in decoupables)
+        if (mots and not _is_upright(quad)
+                and len(decoupables) == len([m for m in mots if m[0]])):
+            boxes.extend(OcrBox.from_quad(m[0], m[2], m[1], index)
+                         for m in decoupables)
         else:
-            boxes.append(OcrBox.from_quad(texte, quad, score))
+            boxes.append(OcrBox.from_quad(texte, quad, score, index))
     return boxes
+
+
+def _is_upright(quad) -> bool:
+    """Vrai si la ligne est plus haute que large (texte vertical)."""
+    xs = [float(p[0]) for p in quad]
+    ys = [float(p[1]) for p in quad]
+    return (max(ys) - min(ys)) > (max(xs) - min(xs))
+
+
+# Recalage des boîtes de mots sur l'encre. Les boîtes de mots du moteur sont
+# déduites de la position des caractères reconnus, pas du dessin : mesuré sur
+# une capture nette, le bord gauche tombe jusqu'à un tiers de hauteur de
+# ligne à l'intérieur du mot, et la première lettre restait lisible après
+# caviardage (« C » de Claire, premier chiffre de chaque groupe d'un IBAN).
+# On élargit donc chaque boîte jusqu'au premier blanc franc, dans la limite
+# d'une marge fixe quand le fond ne laisse voir aucun blanc (photo bruitée).
+_INK_DELTA = 48          # écart au fond (niveaux de gris) qui fait de l'encre
+_GAP_RATIO = 0.15        # blanc entre deux mots, en hauteur de ligne
+_REACH_RATIO = 0.6       # élargissement maximal de chaque côté
+_PAD_Y_RATIO = 0.1       # marge verticale (accents, jambages)
+
+
+def _snap_to_ink(gray, rect: Rect) -> Rect:
+    """Élargit `rect` à gauche et à droite jusqu'au premier blanc franc, plus
+    une petite marge verticale. Ne rétrécit jamais."""
+    import numpy as np
+
+    height, width = gray.shape
+    x0, y0, x1, y1 = rect
+    h = max(1.0, y1 - y0)
+    top, bottom = max(0, int(y0)), min(height, int(math.ceil(y1)))
+    if bottom <= top or width == 0:
+        return rect
+    reach = _REACH_RATIO * h
+    left_lim = max(0, int(math.floor(x0 - reach)))
+    right_lim = min(width - 1, int(math.ceil(x1 + reach)))
+    band = gray[top:bottom, left_lim:right_lim + 1].astype(np.int16)
+    if band.size == 0:
+        return rect
+    # Fond pris sur toute la largeur de la ligne : autour d'un seul mot gras,
+    # l'encre peut dominer et passer pour le fond.
+    background = float(np.median(gray[top:bottom]))
+    ink = (np.abs(band - background) > _INK_DELTA).any(axis=0)
+    gap = max(2, round(_GAP_RATIO * h))
+
+    def edge(start: int, stop: int, step: int, beyond: int) -> int | None:
+        """Parcourt les colonnes depuis le bord de la boîte vers l'extérieur.
+        Rend la dernière colonne d'encre avant un blanc de `gap` colonnes
+        (None : la boîte touchait déjà un blanc), ou `beyond` si aucun blanc
+        n'apparaît avant la limite."""
+        last, run = None, 0
+        for x in range(start, stop, step):
+            if ink[x - left_lim]:
+                last, run = x, 0
+            else:
+                run += 1
+                if run >= gap:
+                    return last
+        return beyond
+
+    new_x0, new_x1 = x0, x1
+    left = edge(int(math.floor(x0)) - 1, left_lim - 1, -1, left_lim)
+    if left is not None:
+        new_x0 = min(x0, left)
+    right = edge(int(math.ceil(x1)), right_lim + 1, 1, right_lim)
+    if right is not None:
+        new_x1 = max(x1, right + 1)
+    pad = _PAD_Y_RATIO * h
+    return (float(new_x0), max(0.0, y0 - pad),
+            float(new_x1), min(float(height), y1 + pad))
 
 
 class RapidOcrEngine:
@@ -140,6 +224,12 @@ class RapidOcrEngine:
     def __init__(self, text_score: float = 0.5):
         params = _bundled_model_paths()
         params["Global.text_score"] = text_score
+        # Sans classifieur d'orientation : quand il retourne une ligne lue à
+        # l'envers, le moteur rend un texte juste mais des boîtes de mots en
+        # miroir, et le caviardage tombe à côté. Sans lui, une image à
+        # l'envers se lit mal (confiance basse) : `orientation.read_upright`
+        # le voit et la relit retournée, boîtes comprises.
+        params["Global.use_cls"] = False
         self._engine = _load_rapidocr()(params=params)
 
     def read(self, image) -> list[OcrBox]:
@@ -162,9 +252,12 @@ class RapidOcrEngine:
         scores = result.scores or ()
         lignes = list(zip(quads, txts, scores))
         boxes = _split_into_words(lignes, getattr(result, "word_results", None))
+        gray = np.asarray(img.convert("L"))
+        boxes = [OcrBox(b.text, _snap_to_ink(gray, b.rect), b.confidence, b.line)
+                 for b in boxes]
         if scale == 1.0:
             return boxes
         return [OcrBox(b.text,
                        tuple(v * scale for v in b.rect),
-                       b.confidence)
+                       b.confidence, b.line)
                 for b in boxes]

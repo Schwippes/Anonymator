@@ -1,38 +1,62 @@
-import anonymator
-from anonymator.ui.about import REPO_URL, about_lines
+"""Contenu légal de l'écran « À propos » (anonymator/ui/about.py)."""
+from anonymator.ui import about
+from anonymator.ui.about import (COMPONENTS, COPYRIGHT, NO_WARRANTY, REPO_URL,
+                                 licence_path, third_party_dir)
 
 
-def test_about_lines_mention_version_and_tag():
-    v = anonymator.__version__
-    joined = "\n".join(about_lines())
-    assert f"Anonymator v{v}" in joined
-    assert f"tag v{v}" in joined
+def _by_name(fragment):
+    return next(c for c in COMPONENTS if fragment in c.name)
 
 
-def test_about_lines_mention_licence_and_source():
-    joined = "\n".join(about_lines())
-    assert "AGPL-3.0" in joined
-    assert REPO_URL in joined
+def test_repo_url_points_to_public_repo():
+    assert REPO_URL == "https://github.com/gudr-perso/Anonymator"
 
 
-def test_about_lines_attribute_pymupdf_and_gliner():
-    joined = "\n".join(about_lines())
-    assert "PyMuPDF" in joined and "Artifex" in joined
-    assert "GLiNER" in joined and "Apache-2.0" in joined
+def test_agpl_legal_notices():
+    # AGPL §5 d) : droit d'auteur + absence de garantie + licence.
+    assert "©" in COPYRIGHT
+    assert "SANS AUCUNE GARANTIE" in NO_WARRANTY
+    assert "AGPL" in NO_WARRANTY
 
 
-def test_about_lines_accepts_explicit_version():
-    lines = about_lines(version="9.9.9")
-    joined = "\n".join(lines)
-    assert "Anonymator v9.9.9" in joined
-    assert "tag v9.9.9" in joined
+def test_qt_is_credited_under_lgpl():
+    # LGPL §4 d) : l'écran affiche des copyrights, celui de Qt doit y figurer.
+    qt = _by_name("Qt")
+    assert qt.licence == "LGPL-3.0" and "The Qt Company" in qt.description
 
 
-def test_about_lines_use_brand_product_name():
-    from anonymator.brand import lock_brand, reset_brand
-    try:
-        lock_brand("cuma")
-        joined = "\n".join(about_lines(version="1.2.3"))
-        assert "Cum'Anonyme v1.2.3" in joined
-    finally:
-        reset_brand()
+def test_pymupdf_credited_under_agpl():
+    c = _by_name("PyMuPDF")
+    assert c.licence == "AGPL-3.0" and "Artifex" in c.description
+
+
+def test_ocr_models_are_listed_as_shipped():
+    c = _by_name("PP-OCR")
+    assert c.shipped and c.licence == "Apache-2.0"
+
+
+def test_gliner_is_not_presented_as_shipped():
+    # Les poids GLiNER sont téléchargés au premier lancement, pas livrés.
+    c = _by_name("GLiNER")
+    assert not c.shipped
+    assert "téléchargé" in c.description
+
+
+def test_licence_files_exist_in_dev():
+    assert licence_path().is_file()
+    assert (third_party_dir() / "LGPL-3.0.txt").is_file()
+    assert (third_party_dir() / "GPL-3.0.txt").is_file()
+    assert (third_party_dir() / "Apache-2.0.txt").is_file()
+
+
+def test_resource_root_follows_meipass(monkeypatch, tmp_path):
+    monkeypatch.setattr(about.sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert licence_path() == tmp_path / "LICENSE"
+    assert third_party_dir() == tmp_path / "third-party-licenses"
+
+
+def test_spec_ships_licence_files_at_meipass_root():
+    from pathlib import Path
+    spec = (Path(__file__).resolve().parents[1] / "anonymator.spec").read_text(encoding="utf-8")
+    assert "('LICENSE', '.')" in spec
+    assert "('third-party-licenses', 'third-party-licenses')" in spec

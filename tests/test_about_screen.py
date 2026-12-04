@@ -1,4 +1,6 @@
-from anonymator.ui.about_screen import AboutScreen, EMBEDDED_COMPONENTS
+from PySide6.QtWidgets import QLabel, QPushButton
+from anonymator.ui.about_screen import AboutScreen
+from anonymator.ui.about import COMPONENTS, COPYRIGHT, REPO_URL
 from anonymator.brand import lock_brand, reset_brand
 from anonymator import __version__
 
@@ -9,10 +11,55 @@ def test_shows_version(qtbot):
     assert __version__ in scr.version_badge.text()
 
 
-def test_embedded_components_listed():
-    names = [c[0] for c in EMBEDDED_COMPONENTS]
-    assert "PyMuPDF" in names
-    assert "GLiNER" in names
+def _texts(scr):
+    return [l.text() for l in scr.findChildren(QLabel)]
+
+
+def test_every_component_is_shown(qtbot):
+    scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+    texts = _texts(scr)
+    for c in COMPONENTS:
+        assert c.name in texts
+        assert c.licence in texts
+
+
+def test_legal_notices_shown(qtbot):
+    scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+    assert scr.copyright_label.text() == COPYRIGHT
+    assert "SANS AUCUNE GARANTIE" in scr.warranty_label.text()
+
+
+def test_source_button_has_no_tag_and_opens_repo(qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr("anonymator.ui.about_screen.QDesktopServices.openUrl",
+                        lambda url: opened.append(url.toString()))
+    scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+    assert "tag" not in scr.source_btn.text()
+    for b in scr.findChildren(QPushButton):
+        assert "tag v" not in b.text()
+    scr.source_btn.click()
+    assert opened == [REPO_URL]
+
+
+def test_licence_buttons_open_local_files(qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr("anonymator.ui.about_screen.QDesktopServices.openUrl",
+                        lambda url: opened.append(url))
+    scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+    scr.licence_btn.click(); scr.third_party_btn.click()
+    assert [u.isLocalFile() for u in opened] == [True, True]
+    assert opened[0].toLocalFile().endswith("LICENSE")
+    assert opened[1].toLocalFile().endswith("third-party-licenses")
+
+
+def test_both_editions_show_same_licences(qtbot):
+    seen = []
+    for key in ("cap", "cuma"):
+        lock_brand(key)
+        scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+        seen.append(sorted(t for t in _texts(scr) if t in {c.licence for c in COMPONENTS}))
+        reset_brand()
+    assert seen[0] == seen[1] and seen[0]
 
 
 def teardown_function():

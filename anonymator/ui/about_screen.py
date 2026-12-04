@@ -10,12 +10,14 @@ from anonymator.ui.icons import icon
 from anonymator.ui.theme import color
 from anonymator import __version__
 from anonymator.brand import active_brand
-from anonymator.ui.about import REPO_URL
+from anonymator.ui.about import (REPO_URL, COPYRIGHT, NO_WARRANTY, COMPONENTS,
+                                 COPYLEFT, licence_path, third_party_dir)
 
-EMBEDDED_COMPONENTS = [
-    ("PyMuPDF", "© Artifex Software · lecture & écriture PDF", "AGPL-3.0", "#d62828"),
-    ("GLiNER", "urchade/gliner_multi-v2.1 · détection d'entités", "Apache-2.0", "#00965E"),
-]
+_RED, _GREEN = "#d62828", "#00965E"
+
+
+def _open_local(path: Path) -> None:
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 def _strong(text: str) -> QLabel:
@@ -66,8 +68,8 @@ class AboutScreen(QWidget):
         self.version_badge = QLabel(f"v{__version__}"); self.version_badge.setObjectName("occBadge")
         name_row.addWidget(name); name_row.addWidget(self.version_badge)
         hero.addLayout(name_row)
-        pitch = QLabel("Anonymisez vos textes et fichiers en local. Protégez les "
-                       "données personnelles avant tout partage, sans rien envoyer en ligne.")
+        pitch = QLabel("Anonymisez vos textes, fichiers, PDF et images en local. Protégez "
+                       "les données personnelles avant tout partage, sans rien envoyer en ligne.")
         pitch.setObjectName("muted"); pitch.setWordWrap(True); pitch.setAlignment(Qt.AlignHCenter)
         # Largeur fixe (et non maximumWidth) : un QLabel word-wrap ajouté avec
         # alignement se dimensionne sinon à une largeur préférée trop étroite,
@@ -84,21 +86,37 @@ class AboutScreen(QWidget):
         col1.addWidget(_strong("AGPL-3.0")); col1.addWidget(_muted("Logiciel libre — copyleft"))
         r1.addLayout(col1); r1.addStretch()
         lic.body.addLayout(r1)
-        gh = QPushButton(f"  Code source sur GitHub — tag v{__version__}")
-        gh.setObjectName("secondary"); gh.setIcon(icon("github", color("text"), 18))
-        gh.setCursor(Qt.PointingHandCursor)
-        gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
-        lic.body.addWidget(gh)
+        # Mentions légales exigées par l'AGPL §5 d) : droit d'auteur, absence
+        # de garantie, accès au texte de la licence.
+        self.copyright_label = _muted(COPYRIGHT)
+        lic.body.addWidget(self.copyright_label)
+        self.warranty_label = _muted(NO_WARRANTY); self.warranty_label.setWordWrap(True)
+        lic.body.addWidget(self.warranty_label)
+        buttons = QHBoxLayout()
+        self.source_btn = self._link_button("  Code source sur GitHub", "github",
+                                            lambda: QDesktopServices.openUrl(QUrl(REPO_URL)))
+        self.licence_btn = self._link_button("  Lire la licence", "scale",
+                                             lambda: _open_local(licence_path()))
+        buttons.addWidget(self.source_btn); buttons.addWidget(self.licence_btn)
+        buttons.addStretch()
+        lic.body.addLayout(buttons)
         body.addWidget(lic)
 
         # Carte composants
-        comp = Card("package", "Composants embarqués")
-        for pkg, desc, lbl, col in EMBEDDED_COMPONENTS:
+        comp = Card("package", "Composants tiers")
+        for c_ in COMPONENTS:
             r = QHBoxLayout()
             r.addWidget(_icon_label("package"))
-            c = QVBoxLayout(); c.addWidget(_strong(pkg)); c.addWidget(_muted(desc))
-            r.addLayout(c); r.addStretch(); r.addWidget(_license_badge(lbl, col))
+            c = QVBoxLayout(); c.addWidget(_strong(c_.name)); c.addWidget(_muted(c_.description))
+            r.addLayout(c); r.addStretch()
+            r.addWidget(_license_badge(c_.licence, _RED if c_.licence in COPYLEFT else _GREEN))
             comp.body.addLayout(r)
+        # LGPL §4 d) : renvoi aux textes de la LGPL et de la GPL, livrés dans
+        # third-party-licenses/ avec les autres notices.
+        self.third_party_btn = self._link_button(
+            "  Licences des composants", "package", lambda: _open_local(third_party_dir()))
+        tp = QHBoxLayout(); tp.addWidget(self.third_party_btn); tp.addStretch()
+        comp.body.addLayout(tp)
         body.addWidget(comp)
 
         # Carte contact — seulement si l'édition a un formulaire
@@ -109,10 +127,18 @@ class AboutScreen(QWidget):
 
         body.addStretch()
 
+    @staticmethod
+    def _link_button(text: str, icon_name: str, on_click) -> QPushButton:
+        b = QPushButton(text)
+        b.setObjectName("secondary"); b.setIcon(icon(icon_name, color("text"), 18))
+        b.setCursor(Qt.PointingHandCursor)
+        b.clicked.connect(on_click)
+        return b
+
     def _build_contact(self, body, url: str):
         contact = Card("mail", "Contact")
-        contact.body.addWidget(_muted("Pas encore enregistré ? Une question, un besoin, "
-                                      "un retour ? Écrivez-nous via le formulaire."))
+        contact.body.addWidget(_muted("Une question, un besoin, un retour ? "
+                                      "Écrivez-nous via le formulaire."))
         self.contact_btn = QPushButton("  Nous contacter")
         self.contact_btn.setObjectName("secondary")
         self.contact_btn.setIcon(icon("mail", color("text"), 18))

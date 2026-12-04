@@ -28,10 +28,17 @@ incrémenter la version à chaque commit.
 3. Vérifier : `.venv/Scripts/python -m pytest tests/test_version.py -v` (doit passer).
 4. Commit : `git commit -am "chore(release): vX.Y.Z"`.
 5. Tag : `git tag vX.Y.Z` puis `git push origin main --tags`.
-6. Build PyInstaller **depuis ce commit taggé** :
-   `.venv/Scripts/python -m PyInstaller anonymator.spec` → l'exe affiche `vX.Y.Z`
-   (écran Paramètres → « À propos »), le dépôt public contient le source du même tag.
-   ✅ Conformité AGPL.
+6. Build **depuis ce commit taggé** : `.\scripts\build.ps1 all` (Windows) ou
+   `./scripts/build.sh all` (macOS). Les deux scripts lancent d'abord
+   `python -m anonymator.release check`, qui **refuse le build** si le commit ne porte
+   pas le tag `vX.Y.Z` égal à `__version__` ou si un fichier suivi est modifié. L'exe
+   affiche alors `vX.Y.Z` (écran « À propos », et Propriétés > Détails de l'exe sous
+   Windows), et le dépôt public contient le source du même tag. ✅ Conformité AGPL.
+   Pour un simple essai depuis une branche : `-HorsRelease` (Windows) ou
+   `--hors-release` (macOS) ; l'archive porte alors le suffixe `-hors-release` et
+   **ne se diffuse pas**. Le workflow macOS lancé à la main hors tag fait de même.
+   Après le build, **lancer l'exe de `dist\<marque>\`** (pas un ancien dossier déplié)
+   et lire la version dans « À propos ».
 7. **Layout PyInstaller 6** : les `datas` (dont `LICENSE`) sont placés dans
    `dist/anonymator/_internal/`, pas à la racine du dossier. Le `LICENSE` est donc
    bien distribué (`_internal/LICENSE`). Pour le rendre visible à côté de l'exe,
@@ -50,7 +57,8 @@ runtime, pour rester compatible avec l'exe gelé.
 ## Validation de conformité (à faire sur la 1re release)
 
 Après une release de test `vX.Y.Z` :
-1. Lancer l'exe → Paramètres → « À propos » affiche `vX.Y.Z` et le `tag vX.Y.Z`.
+1. Lancer l'exe → « À propos » affiche `vX.Y.Z` ; le bouton « Code source sur GitHub »
+   ouvre le dépôt public (branche `main`, choix assumé du 2026-12-04).
 2. `git show vX.Y.Z` → le tag pointe sur le commit buildé.
 3. Le dépôt public expose ce tag et le `LICENSE`.
    → Correspondance exe ↔ tag ↔ source publique démontrée.

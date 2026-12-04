@@ -64,7 +64,7 @@ def _reglages():
 
 
 def test_reglages_second_telechargement_apres_erreur(qtbot, monkeypatch):
-    def boom(on_progress=None, on_status=None, should_cancel=None):
+    def boom(on_progress=None, on_status=None, should_cancel=None, **kw):
         raise RuntimeError("pas de réseau")
     monkeypatch.setattr(download_worker, "download_model", boom)
     s = _reglages(); qtbot.addWidget(s)

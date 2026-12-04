@@ -28,6 +28,13 @@ PDF
   retire sans revue (pièces jointes, tampon, JavaScript, texte alternatif,
   vignette) et un calque masqué.
 
+Réglages
+- `facture_tva_demo.txt` : un texte avec un n° de TVA intracommunautaire, type
+  qui manquait dans la liste des Réglages ;
+- `preferences_abimees_demo.json` et `regles_abimees_demo.json` : des
+  fichiers de réglages tronqués comme par une coupure pendant l'enregistrement,
+  à copier dans le dossier `.anonymator` de l'utilisateur.
+
 Image
 - `image_geante_demo.png` (plus de 180 millions de pixels),
   `capture_mail_demo.gif` (format hors liste), `image_endommagee_demo.png` :
@@ -368,9 +375,27 @@ def image() -> None:
                                              optimize=True)
 
 
+# --- Réglages ------------------------------------------------------------
+
+def reglages() -> None:
+    (EX / "facture_tva_demo.txt").write_text(
+        "Facture n° 2026-118 adressée à Claire Martin, Atelier des Acacias, "
+        "18 rue des Acacias, 69003 Lyon. N° de TVA intracommunautaire : "
+        "FR 14 987 654 324. Contact : claire.martin@exemple.fr.\n",
+        encoding="utf-8")
+    # Coupés en plein milieu, comme une écriture interrompue.
+    prefs = ('{\n  "theme": "cap",\n  "output_dir": null,\n  "entity_overrides": '
+             '{\n    "PERSON": false,\n    "PHO')
+    (EX / "preferences_abimees_demo.json").write_text(prefs, encoding="utf-8")
+    regles = ('{\n  "rules": [\n    {\n      "mode": "simple",\n      '
+              '"pattern": "Projet Ardoise",\n      "action": "mask",\n      "ena')
+    (EX / "regles_abimees_demo.json").write_text(regles, encoding="utf-8")
+
+
 if __name__ == "__main__":
     texte()
     fichier()
     pdf()
     image()
+    reglages()
     print("Exemples écrits dans", EX)

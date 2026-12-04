@@ -1,5 +1,5 @@
 """Métadonnées d'affichage des types d'entités (libellé, sous-titre, icône).
-Présentation uniquement — la liste des codes fait foi dans settings_screen._TYPES."""
+Présentation uniquement — la liste des codes fait foi dans config/entities.json."""
 from dataclasses import dataclass
 
 
@@ -20,6 +20,7 @@ ENTITY_META = {
     "BIC":         EntityMeta("BIC", "Codes banque · SWIFT", "scale"),
     "SIREN":       EntityMeta("SIREN", "Identifiants d'entreprise", "building"),
     "SIRET":       EntityMeta("SIRET", "Établissements (SIREN + NIC)", "building"),
+    "VAT":         EntityMeta("VAT", "N° de TVA intracommunautaire", "building"),
     "NIR":         EntityMeta("NIR", "Numéro de sécurité sociale", "id-card"),
     "POSTAL_CODE": EntityMeta("POSTAL_CODE", "Codes postaux", "map-pin"),
     "BIRTHDATE":   EntityMeta("BIRTHDATE", "Dates de naissance", "id-card"),

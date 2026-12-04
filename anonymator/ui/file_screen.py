@@ -13,7 +13,7 @@ from anonymator.files.anonymize_file import (anonymize_file, UnsupportedFormat, 
                                              is_tabular)
 from anonymator.files import csv_io
 from anonymator.files.encoding import UnreadableText
-from anonymator.output_naming import anonymized_path
+from anonymator.output_naming import anonymized_path, resolve_output_dir
 from anonymator.files.anonymize_file import csv_column_plans
 from anonymator.files.columns import classify_columns
 from anonymator.core.file_review_session import FileReviewSession
@@ -434,7 +434,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
     def run(self, when: datetime | None = None):
         if not self.path:
             return None
-        out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
+        out_dir = resolve_output_dir(self.prefs.output_dir, self.path)
         when = when or datetime.now()
         ref = self._export_ref()
         if self.session is not None:
@@ -491,7 +491,11 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             return
         if self.session is not None:
             # Revue déjà faite : masquage synchrone (léger, aucun modèle requis).
-            result = self.run()
+            try:
+                result = self.run()
+            except OSError as exc:      # dossier de sortie absent, disque plein…
+                self._on_run_error(str(exc))
+                return
             if result is not None:
                 QMessageBox.information(
                     self, "Fichier anonymisé",
@@ -501,7 +505,11 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         # (overlay pendant le chargement, échec remonté via `error`).
         if self._anon_worker and self._anon_worker.isRunning():
             return
-        out_dir = Path(self.prefs.output_dir) if self.prefs.output_dir else self.path.parent
+        try:
+            out_dir = resolve_output_dir(self.prefs.output_dir, self.path)
+        except OSError as exc:
+            QMessageBox.warning(self, "Anonymisation impossible", str(exc))
+            return
         self._degraded = not (self.loader.has_detector() or is_model_available())
         loader = ModelLoader(NullNer()) if self._degraded else self.loader
         self._set_busy(True)

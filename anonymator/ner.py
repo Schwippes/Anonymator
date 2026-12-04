@@ -35,12 +35,29 @@ _LABEL_TO_TYPE = {
 }
 
 
+class ModelNotInstalled(RuntimeError):
+    """Modèle absent ou incomplet en cache : à (re)télécharger dans Réglages."""
+
+
 class GlinerDetector:
-    """Adaptateur autour du modèle GLiNER. Importé paresseusement."""
-    def __init__(self, model_name: str = "urchade/gliner_multi-v2.1",
-                 threshold: float = 0.5):
+    """Adaptateur autour du modèle GLiNER. Importé paresseusement.
+
+    Charge **hors ligne** l'instantané téléchargé dans les Réglages : aucune
+    requête vers huggingface.co, et la version reste celle installée (pas de
+    mise à jour silencieuse à chaque lancement)."""
+    def __init__(self, model_dir=None, threshold: float = 0.5):
         from gliner import GLiNER  # import paresseux : torch lourd
-        self._model = GLiNER.from_pretrained(model_name)
+        from anonymator.core import hub_mode
+        from anonymator.core.model_status import model_snapshot, backbone_available
+        if model_dir is None:
+            model_dir = model_snapshot()
+            if model_dir is None or not backbone_available():
+                raise ModelNotInstalled(
+                    "Le modèle de détection n'est pas installé ou est incomplet. "
+                    "Téléchargez-le dans Réglages › Modèle de détection intelligente.")
+        with hub_mode.offline():
+            self._model = GLiNER.from_pretrained(str(model_dir),
+                                                 local_files_only=True)
         self._threshold = threshold
 
     def detect(self, text: str, labels: list[str]) -> list[Entity]:

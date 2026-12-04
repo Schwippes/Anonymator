@@ -1,0 +1,7 @@
+{
+  "rules": [
+    {
+      "mode": "simple",
+      "pattern": "Projet Ardoise",
+      "action": "mask",
+      "ena

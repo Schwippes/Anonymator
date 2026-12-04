@@ -1,6 +1,10 @@
-import json
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
+from anonymator.core.jsonstore import read_json_dict, write_json_atomic
+
+
+def _typed(value, kind, default):
+    return value if isinstance(value, kind) else default
 
 
 @dataclass
@@ -14,21 +18,31 @@ class Preferences:
     launch_count: int = 0
     # Pseudonymes numérotés ([PERSONNE_1]) plutôt qu'étiquette unique ([PERSONNE])
     pseudonyms: bool = True
+    # Rempli au chargement si le fichier était illisible et a été mis de côté
+    # (jamais enregistré) : MainWindow le signale à l'utilisateur.
+    set_aside: Path | None = field(default=None, repr=False, compare=False)
 
     def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+        data = asdict(self)
+        data.pop("set_aside", None)
+        write_json_atomic(path, data)
 
     @classmethod
     def load(cls, path: Path) -> "Preferences":
-        if not path.exists():
-            return cls()
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return cls(theme=data.get("theme", "cuma"),
-                   output_dir=data.get("output_dir"),
-                   entity_overrides=data.get("entity_overrides", {}),
-                   ner_stoplist=data.get("ner_stoplist"),
-                   registration=data.get("registration", "pending"),
-                   launch_count=data.get("launch_count", 0),
-                   pseudonyms=data.get("pseudonyms", True))
+        res = read_json_dict(path)
+        if res.data is None:
+            return cls(set_aside=res.set_aside)
+        data = res.data
+        overrides = _typed(data.get("entity_overrides"), dict, {})
+        stoplist = data.get("ner_stoplist")
+        if not (isinstance(stoplist, list) and all(isinstance(t, str) for t in stoplist)):
+            stoplist = None
+        output_dir = data.get("output_dir")
+        return cls(theme=_typed(data.get("theme"), str, "cuma"),
+                   output_dir=output_dir if isinstance(output_dir, str) and output_dir else None,
+                   entity_overrides={k: v for k, v in overrides.items()
+                                     if isinstance(k, str) and isinstance(v, bool)},
+                   ner_stoplist=stoplist,
+                   registration=_typed(data.get("registration"), str, "pending"),
+                   launch_count=_typed(data.get("launch_count"), int, 0),
+                   pseudonyms=_typed(data.get("pseudonyms"), bool, True))

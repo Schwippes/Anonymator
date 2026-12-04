@@ -1,8 +1,15 @@
+import fnmatch
 import io
 import sys
 from huggingface_hub import HfApi, snapshot_download
 from tqdm import tqdm as _base_tqdm
-from anonymator.core.model_status import MODEL_NAME
+from anonymator.core import hub_mode
+from anonymator.core.model_status import (MODEL_NAME, MODEL_PATTERNS,
+                                          BACKBONE_NAME, BACKBONE_PATTERNS)
+
+# Ce que télécharge l'écran Réglages : le modèle GLiNER, puis la configuration
+# et le tokenizer de son socle. Tout ce que le chargement hors ligne demande.
+DOWNLOADS = ((MODEL_NAME, MODEL_PATTERNS), (BACKBONE_NAME, BACKBONE_PATTERNS))
 
 
 class DownloadCancelled(Exception):
@@ -25,14 +32,24 @@ class ProgressTracker:
         self._emit(self._received, self._total)
 
 
-def repo_total_size(model_name: str = MODEL_NAME) -> int | None:
-    """Somme des tailles des fichiers du dépôt, ou None si indéterminable."""
+def _matches(name: str, patterns) -> bool:
+    return patterns is None or any(fnmatch.fnmatch(name, p) for p in patterns)
+
+
+def repo_total_size(model_name: str = MODEL_NAME, patterns=None) -> int | None:
+    """Somme des tailles des fichiers retenus du dépôt, ou None si indéterminable."""
     try:
         info = HfApi().model_info(model_name, files_metadata=True)
-        sizes = [s.size for s in info.siblings if getattr(s, "size", None)]
+        sizes = [s.size for s in info.siblings
+                 if getattr(s, "size", None) and _matches(s.rfilename, patterns)]
         return sum(sizes) if sizes else None
     except Exception:        # noqa: BLE001 — total inconnu → barre indéterminée
         return None
+
+
+def total_download_size() -> int | None:
+    sizes = [repo_total_size(name, patterns) for name, patterns in DOWNLOADS]
+    return None if None in sizes else sum(sizes)
 
 
 def make_tqdm_class(tracker: ProgressTracker | None, should_cancel=None):
@@ -57,7 +74,8 @@ def make_tqdm_class(tracker: ProgressTracker | None, should_cancel=None):
     return _Tqdm
 
 
-def download_model(on_progress=None, on_status=None, should_cancel=None) -> None:
+def download_model(on_progress=None, on_status=None, should_cancel=None,
+                   force: bool = False) -> None:
     """Télécharge le modèle GLiNER dans le cache HuggingFace, en signalant
     la progression. `on_progress(reçu, total)` (total peut être None),
     `on_status(texte)`.
@@ -65,15 +83,25 @@ def download_model(on_progress=None, on_status=None, should_cancel=None) -> None
     `should_cancel()` est consulté à chaque incrément d'octets : s'il devient
     vrai, `DownloadCancelled` est levée et remonte à travers
     `snapshot_download`. C'est ce qui permet de fermer la fenêtre sans attendre
-    la fin des ~2,2 Go."""
-    if on_status:
-        on_status("Connexion…")
-    total = repo_total_size()
-    tracker = ProgressTracker(total, on_progress) if on_progress is not None else None
-    tqdm_class = (make_tqdm_class(tracker, should_cancel)
-                  if tracker is not None or should_cancel is not None else None)
-    if on_status:
-        on_status("Téléchargement…")
-    snapshot_download(MODEL_NAME, tqdm_class=tqdm_class)
-    if on_status:
-        on_status("Finalisation…")
+    la fin du téléchargement.
+
+    `force=True` (bouton « Réparer ») retélécharge les fichiers même présents :
+    sans lui, `snapshot_download` garde un fichier abîmé dont le nom en cache
+    correspond à la version attendue.
+
+    Seule fonction de l'application autorisée à aller sur Internet
+    (cf. `hub_mode`)."""
+    with hub_mode.online():
+        if on_status:
+            on_status("Connexion…")
+        total = total_download_size()
+        tracker = ProgressTracker(total, on_progress) if on_progress is not None else None
+        tqdm_class = (make_tqdm_class(tracker, should_cancel)
+                      if tracker is not None or should_cancel is not None else None)
+        if on_status:
+            on_status("Téléchargement…")
+        for name, patterns in DOWNLOADS:
+            snapshot_download(name, allow_patterns=patterns,
+                              force_download=force, tqdm_class=tqdm_class)
+        if on_status:
+            on_status("Finalisation…")

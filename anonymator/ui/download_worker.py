@@ -12,9 +12,10 @@ class DownloadWorker(QThread):
     download_finished = Signal()
     error = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, force: bool = False):
         super().__init__(parent)
         self._cancelled = False
+        self._force = force
 
     def cancel(self) -> None:
         """Demande l'arrêt du téléchargement.
@@ -22,7 +23,7 @@ class DownloadWorker(QThread):
         Posé depuis le thread GUI, lu depuis le worker : un simple booléen
         suffit. Il est consulté à chaque incrément d'octets (cf.
         `model_download.make_tqdm_class`), donc l'arrêt survient au paquet
-        suivant, pas à la fin des ~2,2 Go."""
+        suivant, pas à la fin des ~1,1 Go."""
         self._cancelled = True
 
     def run(self):
@@ -31,6 +32,7 @@ class DownloadWorker(QThread):
                 on_progress=lambda r, t: self.progress.emit(r, t or 0),
                 on_status=self.status.emit,
                 should_cancel=lambda: self._cancelled,
+                force=self._force,
             )
             self.download_finished.emit()
         except DownloadCancelled:

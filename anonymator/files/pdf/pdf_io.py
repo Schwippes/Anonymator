@@ -29,8 +29,9 @@ def scan_pdf(path: Path, ner: NerDetector, ref: Referential,
         extract.ensure_native(doc)
         pages = extract.extract_pages(doc)
         if ocr is not None:
-            pages = [image_ocr.with_image_text(
-                         pt, image_ocr.read_images(doc[pt.page_index], ocr, pt.words))
+            pages = [image_ocr.with_page_text(
+                         pt, image_ocr.image_text(doc[pt.page_index], ocr, pt.words,
+                                                  pt.page_index))
                      for pt in pages]
     finally:
         doc.close()
@@ -99,8 +100,14 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
     (moteur OCR absent) ; elles sont alors retirées de toutes les pages, sans
     quoi leur contenu sortirait sans examen (cf. `redact.remove_images`).
 
-    `ner`/`ref` fournis, les annotations et les titres de signets passent par la
-    détection ; les pièces jointes sont retirées dans tous les cas. Ces trois
+    Le contenu posé hors de la zone visible (page rognée, image débordante) est
+    détruit : il n'a jamais été revu (cf. `redact.remove_outside_view`). Les
+    annotations à pièce jointe ou à image, l'arbre de structure, les vignettes
+    et le JavaScript sont retirés dans tous les cas.
+
+    `ner`/`ref` fournis, les annotations, les titres de signets et les cibles
+    des liens passent par la détection ; les pièces jointes sont retirées dans
+    tous les cas. Ces trois
     porteurs n'apparaissent jamais dans l'aperçu de revue, l'extraction ne
     lisant que les mots de la page : sans cette passe, ils sortaient intacts
     d'un document présenté comme caviardé.
@@ -111,6 +118,9 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
     doc = extract.open_document(path)
     try:
         for i, page in enumerate(doc):
+            if redact.remove_outside_view(page):
+                report.add("HORS_CHAMP", "Contenu hors de la zone visible", "",
+                           f"page {i + 1}")
             rects = rects_by_page.get(i, [])
             if rects:
                 labels = labels_by_page.get(i) if labels_by_page is not None else None
@@ -120,10 +130,13 @@ def anonymize_pdf_redact(path: Path, rects_by_page: dict[int, list[Rect]],
                                f"page {i + 1}")
         if remove_images:
             redact.remove_images(doc, report)
+        redact.drop_annotation_payloads(doc, report)
         if ner is not None and ref is not None:
             redact.scrub_annotations(doc, ner, ref, report)
             redact.scrub_toc(doc, ner, ref, report)
+            redact.scrub_links(doc, ner, ref, report)
         redact.drop_embedded_files(doc, report)
+        redact.drop_hidden_carriers(doc, report)
         redact.purge_metadata(doc)
         out = anonymized_path(path, output_dir, when)
         redact.save_redacted(doc, out)

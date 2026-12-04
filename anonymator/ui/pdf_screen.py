@@ -494,6 +494,11 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
                            if r["type"] == "IMAGE")
             if n_images:
                 msg += f"\n\n{n_images} image(s) retirée(s) du PDF."
+            n_hors = sum(r["occurrences"] for r in res.report.to_rows()
+                         if r["type"] == "HORS_CHAMP")
+            if n_hors:
+                msg += (f"\n\nContenu hors de la zone visible détruit sur {n_hors} "
+                        "page(s) (page rognée ou image qui déborde).")
             QMessageBox.information(self, "PDF caviardé", msg)
 
     def _text_clicked(self):

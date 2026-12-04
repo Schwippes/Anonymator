@@ -20,6 +20,10 @@ class CorruptPdfError(Exception):
 
 
 def open_document(path: Path) -> "fitz.Document":
+    """Ouvre le PDF, calques masqués rendus visibles (cf. `show_all_layers`).
+
+    Toute la chaîne passe par ici (aperçu, analyse, caviardage) : ce que
+    l'utilisateur voit à la revue est exactement ce qui est analysé puis écrit."""
     try:
         doc = fitz.open(str(path))
     except Exception as exc:   # noqa: BLE001 — traduit en erreur métier claire
@@ -27,7 +31,34 @@ def open_document(path: Path) -> "fitz.Document":
     if doc.needs_pass:
         doc.close()
         raise EncryptedPdfError("PDF protégé par mot de passe : non supporté")
+    show_all_layers(doc)
     return doc
+
+
+def show_all_layers(doc: "fitz.Document") -> int:
+    """Rend visibles les calques (contenu optionnel) masqués et renvoie leur
+    nombre.
+
+    Le texte d'un calque masqué n'est ni extrait ni affiché : il échappait donc à
+    la détection comme à la revue, puis sortait intact du fichier caviardé, où
+    n'importe quel lecteur le réaffiche d'un clic. Tout montrer fait passer ce
+    contenu par le chemin commun ; le document produit garde les calques
+    visibles, comme à l'aperçu."""
+    try:
+        configs = doc.layer_ui_configs() or []
+    except Exception:   # noqa: BLE001 — pas de contenu optionnel lisible
+        return 0
+    masques = [c for c in configs if c.get("type") != "label" and not c.get("on")]
+    for c in masques:
+        doc.set_layer_ui_config(c["number"], action=0)   # 0 : allumer
+    if masques:
+        # L'état en mémoire ne s'écrit pas à l'enregistrement : la configuration
+        # par défaut du fichier est corrigée à la main, sans quoi le document
+        # produit rouvrirait ces calques masqués.
+        cat = doc.pdf_catalog()
+        if doc.xref_get_key(cat, "OCProperties/D/OFF")[0] != "null":
+            doc.xref_set_key(cat, "OCProperties/D/OFF", "[]")
+    return len(masques)
 
 
 SCAN_MIN_IMAGE_COVERAGE = 0.30   # part de la page couverte par des images
@@ -36,6 +67,17 @@ SCAN_MAX_TEXT_CHARS = 200        # texte « faible » : tampon, numérotation aj
 # texte vectorisé (glyphes convertis en tracés) : « Jean Dupont » en compte
 # environ 70, un tableau ou un cadre aucun (traits et rectangles seulement).
 SCAN_MIN_VECTOR_CURVES = 40
+# Sur une page qui a aussi du vrai texte (un simple pied de page suffit), on
+# compte les tracés de la taille d'un caractère : un glyphe vectorisé est un
+# petit tracé plein, courbé. Au-delà de ce nombre (une à deux lignes de texte),
+# la page est tenue pour vectorisée. Un logo ou un tableau n'en approche pas.
+SCAN_MIN_VECTOR_GLYPHS = 40
+VECTOR_GLYPH_MAX_SIDE = 40.0
+# Part de texte invisible (mode de rendu 3) au-delà de laquelle la page est la
+# couche OCR d'un scan « interrogeable » (copieur, scanner) : le texte qu'on y
+# lit n'est pas celui qu'on voit, une erreur de lecture du copieur laisse le
+# vrai nom visible sur l'image.
+SCAN_MIN_INVISIBLE_RATIO = 0.5
 
 
 def _image_coverage(page: "fitz.Page") -> float:
@@ -58,18 +100,48 @@ def _vector_curves(page: "fitz.Page") -> int:
                for item in path["items"] if item[0] == "c")
 
 
+def _vector_glyphs(page: "fitz.Page") -> int:
+    """Nombre de tracés pleins et courbés de la taille d'un caractère."""
+    n = 0
+    for path in page.get_cdrawings():
+        if path.get("fill") is None:
+            continue
+        x0, y0, x1, y1 = path["rect"]
+        if x1 - x0 > VECTOR_GLYPH_MAX_SIDE or y1 - y0 > VECTOR_GLYPH_MAX_SIDE:
+            continue
+        if any(item[0] == "c" for item in path["items"]):
+            n += 1
+    return n
+
+
+def _invisible_ratio(page: "fitz.Page") -> float:
+    """Part des caractères de la page écrits en texte invisible."""
+    total = invisibles = 0
+    for span in page.get_texttrace():
+        n = len(span["chars"])
+        total += n
+        if span["type"] == 3:
+            invisibles += n
+    return invisibles / total if total else 0.0
+
+
 def _is_scanned_page(page: "fitz.Page") -> bool:
     """Page sans texte exploitable : une image sans texte, une image couvrant
     une large part de la page avec un texte faible (tampon ou numérotation
-    ajoutés), ou du texte vectorisé (glyphes dessinés, sans couche texte :
-    l'extraction n'y voit rien, le caviardage n'y touche pas)."""
+    ajoutés), du texte vectorisé (glyphes dessinés, sans couche texte :
+    l'extraction n'y voit rien, le caviardage n'y touche pas), ou un scan dont
+    le texte n'est qu'une couche OCR invisible."""
     n_texte = len(page.get_text().strip())
     couverture = _image_coverage(page)
     if n_texte < MIN_CHARS_PER_PAGE:
-        # get_drawings n'est appelé que sur une page vide de texte : il peut
-        # être lent sur un plan ou un schéma chargé.
         return couverture > 0 or _vector_curves(page) >= SCAN_MIN_VECTOR_CURVES
-    return couverture >= SCAN_MIN_IMAGE_COVERAGE and n_texte < SCAN_MAX_TEXT_CHARS
+    if _invisible_ratio(page) >= SCAN_MIN_INVISIBLE_RATIO:
+        return True
+    if couverture >= SCAN_MIN_IMAGE_COVERAGE and n_texte < SCAN_MAX_TEXT_CHARS:
+        return True
+    # Le corps vectorisé passait dès qu'un vrai pied de page dépassait le seuil
+    # de texte : « Page 1 sur 1 » suffisait à laisser sortir tout le reste.
+    return _vector_glyphs(page) >= SCAN_MIN_VECTOR_GLYPHS
 
 
 def ensure_native(doc: "fitz.Document") -> None:
@@ -83,14 +155,19 @@ def ensure_native(doc: "fitz.Document") -> None:
             natives += 1
     if natives == 0:
         raise ScannedPdfNotSupported(
-            "PDF scanné : reconnaissance de texte (OCR) non supportée pour l'instant")
+            "PDF scanné ou en texte vectorisé, sans texte exploitable (un scan "
+            "« interrogeable », à couche de texte invisible, en fait partie). La reconnaissance "
+            "de texte (OCR) des pages scannées n'est pas supportée pour l'instant. "
+            "Enregistrez les pages en image et traitez-les avec l'écran Image.")
     if scannees:
         pages = ", ".join(str(p) for p in scannees)
         raise ScannedPdfNotSupported(
             f"PDF mixte : page(s) {pages} scannée(s) ou en texte vectorisé, sans texte "
-            "exploitable. Leur contenu ne serait pas masqué. Enregistrez ces pages en "
-            "image et traitez-les avec l'écran Image, ou fournissez un PDF entièrement "
-            "texte.")
+            "exploitable (un scan « interrogeable », dont le texte n'est qu'une "
+            "couche OCR invisible, en fait partie). Leur contenu ne serait pas "
+            "masqué. "
+            "Enregistrez ces pages en image et traitez-les avec l'écran Image, ou "
+            "fournissez un PDF entièrement texte.")
 
 
 def _block_is_vertical(block_words) -> bool:

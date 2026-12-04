@@ -15,6 +15,8 @@ y survivent intacts :
   ne supprime pas : ils sont référencés depuis le catalogue, donc pas orphelins.
 """
 from pathlib import Path
+import re
+
 import fitz
 
 from anonymator.anonymize import apply_masking
@@ -138,16 +140,20 @@ def scrub_annotations(doc: "fitz.Document", ner, ref,
             if annot.type[0] == _WIDGET:
                 continue                  # champ de formulaire : cf. _clear_widgets
             info = annot.info
-            content = info.get("content") or ""
             author = info.get("title") or ""
             changes = {}
-            if content.strip():
-                ents = [e for e in detect(content, ner, ref) if e.confirmed]
+            # Le contenu et l'objet (« Appel Claire Martin ») sont deux textes
+            # libres, l'un comme l'autre affichés par les lecteurs.
+            for cle in ("content", "subject"):
+                texte = info.get(cle) or ""
+                if not texte.strip():
+                    continue
+                ents = [e for e in detect(texte, ner, ref) if e.confirmed]
                 if ents:
                     for e in ents:
                         report.add(e.type, e.value, ref.tag_entity(e),
                                    f"page {index} / Annotation")
-                    changes["content"] = apply_masking(content, ents, ref)
+                    changes[cle] = apply_masking(texte, ents, ref)
             if author.strip():
                 report.add("META", author, "", "Métadonnées / Auteur d'annotation")
                 # Une espace, pas la chaîne vide : PyMuPDF ignore une valeur
@@ -179,6 +185,161 @@ def scrub_toc(doc: "fitz.Document", ner, ref, report: AuditReport) -> None:
         changed = True
     if changed:
         doc.set_toc(toc)
+
+
+# Marge autour de la zone visible couverte par le nettoyage du hors-champ : un
+# contenu posé à plusieurs pages de distance reste couvert.
+_HORS_CHAMP = 1e5
+# Tolérance, en points, avant de tenir une image pour débordante.
+_TOLERANCE = 0.5
+
+
+def _outside_view(page: "fitz.Page") -> bool:
+    """Vrai si la page porte du texte ou une image hors de sa zone visible."""
+    vue = page.rect
+    mots = page.get_text("words", clip=fitz.INFINITE_RECT(),
+                         flags=fitz.TEXTFLAGS_WORDS & ~fitz.TEXT_MEDIABOX_CLIP)
+    if any(not fitz.Rect(w[:4]).intersects(vue) or not fitz.Rect(w[:4]) in vue
+           for w in mots):
+        return True
+    marge = vue + (-_TOLERANCE, -_TOLERANCE, _TOLERANCE, _TOLERANCE)
+    return any(not fitz.Rect(info["bbox"]) in marge
+               for info in page.get_image_info())
+
+
+def remove_outside_view(page: "fitz.Page") -> bool:
+    """Détruit ce qui est posé hors de la zone visible de la page et renvoie
+    vrai s'il y avait quelque chose.
+
+    Page rognée (CropBox), texte posé hors page, image qui déborde : ce contenu
+    n'est ni extrait ni montré à la revue, mais il reste dans le fichier, où un
+    copier-coller ou un « annuler le rognage » le rend. Rien de ce qui est hors
+    champ n'ayant été revu, on retire tout : le texte, et les pixels des images
+    débordantes (la partie visible de l'image est conservée). Les tracés sont
+    laissés : un cadre qui touche le bord de page n'a pas à disparaître."""
+    if not _outside_view(page):
+        return False
+    vue = page.rect
+    x0, y0 = vue.x0 - _HORS_CHAMP, vue.y0 - _HORS_CHAMP
+    x1, y1 = vue.x1 + _HORS_CHAMP, vue.y1 + _HORS_CHAMP
+    for bande in (fitz.Rect(x0, y0, x1, vue.y0), fitz.Rect(x0, vue.y1, x1, y1),
+                  fitz.Rect(x0, vue.y0, vue.x0, vue.y1),
+                  fitz.Rect(vue.x1, vue.y0, x1, vue.y1)):
+        page.add_redact_annot(bande, fill=False)
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_PIXELS,
+                          graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+    return True
+
+
+_FILE_ATTACHMENT = getattr(fitz, "PDF_ANNOT_FILE_ATTACHMENT", 17)
+_SOUND = getattr(fitz, "PDF_ANNOT_SOUND", 18)
+_REF = re.compile(rb"(\d+) 0 R")
+
+
+def _appearance_has_image(doc: "fitz.Document", annot_xref: int) -> bool:
+    """Vrai si l'apparence de l'annotation dessine une image (tampon image,
+    signature scannée). On suit les objets référencés depuis /AP seulement :
+    jamais /P, qui mènerait aux images de la page elle-même."""
+    kind, ap = doc.xref_get_key(annot_xref, "AP")
+    if kind == "null":
+        return False
+    a_voir = [int(x) for x in _REF.findall(ap.encode())]
+    vus: set[int] = set()
+    while a_voir and len(vus) < 200:
+        xref = a_voir.pop()
+        if xref in vus or xref <= 0 or xref >= doc.xref_length():
+            continue
+        vus.add(xref)
+        if doc.xref_get_key(xref, "Subtype")[1] == "/Image":
+            return True
+        a_voir += [int(x) for x in _REF.findall(doc.xref_object(xref).encode())]
+    return False
+
+
+def drop_annotation_payloads(doc: "fitz.Document", report: AuditReport) -> None:
+    """Retire les annotations qui portent un contenu que la revue ne voit pas.
+
+    - pièce jointe déposée en annotation (le trombone) et son : un fichier
+      opaque, souvent la source du document, qui s'extrait en deux clics ;
+      `embfile_names` ne liste que les pièces jointes du document, pas celles-ci ;
+    - annotation dont l'apparence est une image (tampon, signature scannée) :
+      l'aperçu la montre, mais ni l'OCR ni le caviardage n'y touchent, une zone
+      manuelle tracée dessus comprise, puisqu'elle vit hors du flux de page."""
+    for index, page in enumerate(doc, 1):
+        for annot in list(page.annots() or []):
+            kind = annot.type[0]
+            if kind in (_FILE_ATTACHMENT, _SOUND):
+                nom = ""
+                try:
+                    nom = annot.file_info.get("filename", "")
+                except Exception:   # noqa: BLE001 — son : pas de fichier
+                    pass
+                report.add("META", nom or "(pièce jointe)", "",
+                           f"page {index} / Pièce jointe d'annotation retirée")
+                page.delete_annot(annot)
+            elif _appearance_has_image(doc, annot.xref):
+                report.add("IMAGE", "Image d'annotation (tampon, signature)", "",
+                           f"page {index}")
+                page.delete_annot(annot)
+        for widget in list(page.widgets() or []):
+            if _appearance_has_image(doc, widget.xref):
+                report.add("IMAGE", "Image de champ (signature)", "", f"page {index}")
+                page.delete_widget(widget)
+
+
+def scrub_links(doc: "fitz.Document", ner, ref, report: AuditReport) -> None:
+    """Retire les liens qui portent une donnée : `mailto:` vers une personne,
+    adresse nominative. La cible d'un lien n'est pas du texte de la page :
+    la revue ne la montre pas. Les liens qui lancent un fichier local
+    (chemin de poste, nom d'utilisateur) sont retirés dans tous les cas."""
+    for index, page in enumerate(doc, 1):
+        for link in list(page.get_links()):
+            if link.get("kind") == fitz.LINK_LAUNCH:
+                report.add("META", link.get("file", "") or "(lien)", "",
+                           f"page {index} / Lien vers un fichier retiré")
+                page.delete_link(link)
+                continue
+            uri = link.get("uri") or ""
+            if not uri.strip():
+                continue
+            ents = [e for e in detect(uri, ner, ref) if e.confirmed]
+            if not ents:
+                continue
+            for e in ents:
+                report.add(e.type, e.value, ref.tag_entity(e), f"page {index} / Lien")
+            page.delete_link(link)
+
+
+def drop_hidden_carriers(doc: "fitz.Document", report: AuditReport) -> None:
+    """Retire ce qui recopie le document hors des pages :
+
+    - l'arbre de structure (PDF balisé, export Word) : textes alternatifs des
+      images (« Photo de Claire Martin »), titres et textes de remplacement,
+      que les lecteurs d'écran lisent à voix haute ;
+    - les vignettes de page (/Thumb) : une image de la page d'origine, avant
+      caviardage ;
+    - le JavaScript du document et des actions, qui peut contenir n'importe
+      quel texte."""
+    cat = doc.pdf_catalog()
+    if doc.xref_get_key(cat, "StructTreeRoot")[0] != "null":
+        doc.xref_set_key(cat, "StructTreeRoot", "null")
+        report.add("META", "Balisage d'accessibilité", "",
+                   "Structure retirée (textes alternatifs)")
+    for index, page in enumerate(doc, 1):
+        if doc.xref_get_key(page.xref, "Thumb")[0] != "null":
+            doc.xref_set_key(page.xref, "Thumb", "null")
+            report.add("META", "Vignette de page", "", f"page {index} / retirée")
+    names = doc.xref_get_key(cat, "Names/JavaScript")
+    if names[0] != "null":
+        doc.xref_set_key(cat, "Names/JavaScript", "null")
+        report.add("META", "JavaScript du document", "", "Script retiré")
+    if "JavaScript" in doc.xref_get_key(cat, "OpenAction")[1]:
+        doc.xref_set_key(cat, "OpenAction", "null")
+    doc.xref_set_key(cat, "AA", "null")
+    doc.scrub(attached_files=False, clean_pages=False, embedded_files=False,
+              hidden_text=False, javascript=True, metadata=False,
+              redactions=False, remove_links=False, reset_fields=False,
+              reset_responses=False, thumbnails=False, xml_metadata=False)
 
 
 def remove_images(doc: "fitz.Document", report: AuditReport) -> int:

@@ -473,6 +473,32 @@ def postprocess_pptx(path: Path, ner, ref, report: AuditReport) -> AuditReport:
     return _postprocess(path, ner, ref, report)
 
 
+def postprocess_charts(path: Path, ner, ref, report: AuditReport) -> AuditReport:
+    """Masque les libellés des graphiques d'un classeur déjà écrit.
+
+    openpyxl conserve les graphiques d'un classeur et leur cache : Excel y
+    recopie le texte des cellules de catégories (noms en abscisse) et le titre.
+    Masquer les cellules ne touchait pas cette copie."""
+    names, data = _read_zip(path)
+    changed_any = False
+    for name in names:
+        if not _is_chart(name):
+            continue
+        try:
+            root = _parse(data[name])
+        except etree.XMLSyntaxError:
+            continue
+        units = _chart_units(root)
+        retained = scan.confirmed_only(scan.scan_units(units, ner, ref))
+        if retained:
+            scan.apply_units(units, retained, ref, report)
+            data[name] = _serialize(root)
+            changed_any = True
+    if changed_any:
+        _write_zip(path, names, data)
+    return report
+
+
 def postprocess_metadata(path: Path, report: AuditReport) -> AuditReport:
     """Purge des métadonnées seules (propriétés, propriétés personnalisées,
     vignette). Sert au classeur, qu'openpyxl a déjà réécrit, et aux appels qui

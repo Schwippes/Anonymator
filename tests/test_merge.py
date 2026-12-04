@@ -37,3 +37,36 @@ def test_confirmed_beats_unconfirmed_on_same_span():
     iban = Entity("IBAN", "FR47404833048", 0, 13, "deterministic", 1.0, False)
     vat = Entity("VAT", "FR47404833048", 0, 13, "deterministic", 1.0, True)
     assert merge_entities([iban, vat]) == [vat]
+
+def test_partial_overlap_keeps_the_uncovered_part_masked():
+    # « Jean Dupont-Durand » (NER) contre une règle sur « Dupont-Durand 06 » :
+    # la règle gagne, mais « Jean » ne doit pas rester en clair.
+    text = "Contact : Jean Dupont-Durand 0612345678"
+    ner = Entity("PERSON", "Jean Dupont-Durand", 10, 28, "ner", 0.9)
+    rule = Entity("REGLE_INTERNE", "Dupont-Durand 06", 15, 31, "rule", 1.0)
+    kept = merge_entities([ner, rule])
+    assert rule in kept
+    assert Entity("PERSON", "Jean", 10, 14, "ner", 0.9) in kept
+    assert text[10:14] == "Jean"
+    assert len(kept) == 2
+
+
+def test_partial_overlap_on_both_sides_keeps_two_pieces():
+    ner = Entity("ORG", "Banque X FR76 Y Sud", 0, 19, "ner", 0.9)
+    det = Entity("IBAN", "FR76", 9, 13, "deterministic", 1.0)
+    kept = merge_entities([ner, det])
+    assert [(e.value, e.start, e.end) for e in kept] == [
+        ("Banque X", 0, 8), ("FR76", 9, 13), ("Y Sud", 14, 19)]
+
+
+def test_partial_overlap_drops_punctuation_only_remainder():
+    a = Entity("EMAIL", "a@b.fr", 0, 6, "deterministic", 1.0)
+    b = Entity("PERSON", "a@b.fr,", 0, 7, "ner", 0.5)
+    assert merge_entities([a, b]) == [a]
+
+
+def test_merge_is_idempotent_with_pieces():
+    ner = Entity("PERSON", "Jean Dupont-Durand", 10, 28, "ner", 0.9)
+    rule = Entity("REGLE_INTERNE", "Dupont-Durand 06", 15, 31, "rule", 1.0)
+    once = merge_entities([ner, rule])
+    assert merge_entities(once) == once

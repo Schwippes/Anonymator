@@ -1,6 +1,6 @@
 from pathlib import Path
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QScrollArea)
+                               QLabel, QScrollArea, QToolButton)
 from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtCore import Qt, QUrl
 from anonymator.ui.components.header import HeaderBand
@@ -9,6 +9,7 @@ from anonymator.ui.components.cards import Card
 from anonymator.ui.icons import icon
 from anonymator.ui.theme import color
 from anonymator import __version__
+from anonymator import changelog
 from anonymator.brand import active_brand
 from anonymator.ui.about import (REPO_URL, COPYRIGHT, NO_WARRANTY, COMPONENTS,
                                  COPYLEFT, licence_path, third_party_dir)
@@ -78,6 +79,12 @@ class AboutScreen(QWidget):
         hero.addWidget(pitch, alignment=Qt.AlignHCenter)
         body.addLayout(hero)
 
+        # Carte nouveautés : version en cours dépliée, les précédentes repliées
+        self.changelog_entries = changelog.recent(changelog.load(), __version__)
+        self.changelog_toggles: list[QToolButton] = []
+        if self.changelog_entries:
+            body.addWidget(self._build_changelog(self.changelog_entries))
+
         # Carte licence
         lic = Card("scale", "Licence & code source")
         r1 = QHBoxLayout()
@@ -126,6 +133,33 @@ class AboutScreen(QWidget):
             self._build_contact(body, url)
 
         body.addStretch()
+
+    def _build_changelog(self, releases) -> Card:
+        card = Card("sparkle", "Nouveautés")
+        for i, rel in enumerate(releases):
+            toggle = QToolButton()
+            toggle.setText(f"v{rel.version}  ·  {rel.date_label}")
+            toggle.setCheckable(True)
+            toggle.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            toggle.setAutoRaise(True)
+            toggle.setCursor(Qt.PointingHandCursor)
+            toggle.setStyleSheet("QToolButton { font-weight: 700; border: none; }")
+            details = QWidget()
+            lines = QVBoxLayout(details); lines.setContentsMargins(22, 0, 0, 6)
+            lines.setSpacing(4)
+            for item in rel.items:
+                line = _muted(f"•  {item}"); line.setWordWrap(True)
+                lines.addWidget(line)
+
+            def _sync(open_, t=toggle, d=details):
+                t.setArrowType(Qt.DownArrow if open_ else Qt.RightArrow)
+                d.setVisible(open_)
+            toggle.toggled.connect(_sync)
+            toggle.setChecked(i == 0)
+            _sync(i == 0)
+            card.body.addWidget(toggle); card.body.addWidget(details)
+            self.changelog_toggles.append(toggle)
+        return card
 
     @staticmethod
     def _link_button(text: str, icon_name: str, on_click) -> QPushButton:

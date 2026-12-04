@@ -25,7 +25,12 @@ incrémenter la version à chaque commit.
    `tests/test_version.py::test_pyproject_version_matches_package`) :
    - `anonymator/__init__.py` → `__version__ = "X.Y.Z"`
    - `pyproject.toml` → `version = "X.Y.Z"`
-3. Vérifier : `.venv/Scripts/python -m pytest tests/test_version.py -v` (doit passer).
+   Dans `anonymator/nouveautes.md` (page « Nouveautés » de l'écran À propos, écrite
+   pour l'utilisateur, sans jargon), renommer le titre `## À venir` en
+   `## vX.Y.Z — AAAA-MM-JJ`. L'écran affiche les 5 dernières versions datées jusqu'à
+   celle de l'exe ; le build refuse une version sans entrée.
+3. Vérifier : `.venv/Scripts/python -m pytest tests/test_version.py tests/test_changelog.py -v`
+   (doit passer).
 4. Commit : `git commit -am "chore(release): vX.Y.Z"`.
 5. Tag : `git tag vX.Y.Z` puis `git push origin main --tags`.
 6. Build **depuis ce commit taggé** : `.\scripts\build.ps1 all` (Windows) ou

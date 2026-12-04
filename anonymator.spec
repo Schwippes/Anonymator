@@ -45,6 +45,8 @@ a = Analysis(
         ('LICENSE', '.'),
         ('third-party-licenses', 'third-party-licenses'),
         ('anonymator/config/entities.json', 'anonymator/config'),
+        # Page « Nouveautés » de l'écran À propos (lue par anonymator/changelog.py)
+        ('anonymator/nouveautes.md', 'anonymator'),
         ('anonymator/ui/assets/anonymator.ico', 'anonymator/ui/assets'),
         ('anonymator/ui/assets/logo.png', 'anonymator/ui/assets'),
         ('anonymator/ui/assets/logo-cap.png', 'anonymator/ui/assets'),
@@ -57,6 +59,7 @@ a = Analysis(
         # pour garantir sa présence dans l'exe gelé (validation TLS via le
         # magasin Windows, cf. install_os_trust_store).
         'truststore',
+        'anonymator.changelog',
         'anonymator.ui.colors',
         'anonymator.ui.theme',
         'anonymator.ui.preferences',

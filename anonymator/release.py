@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 from anonymator import __version__
+from anonymator.changelog import has_entry
 
 
 def version_tuple(version: str) -> tuple[int, int, int, int]:
@@ -34,9 +35,15 @@ def version_tuple(version: str) -> tuple[int, int, int, int]:
     return tuple(nums + [0] * (4 - len(nums)))  # type: ignore[return-value]
 
 
-def release_problems(version: str, tags_at_head: list[str], dirty: list[str]) -> list[str]:
+def release_problems(version: str, tags_at_head: list[str], dirty: list[str],
+                     has_changelog: bool = True) -> list[str]:
     """Raisons pour lesquelles ce commit n'est pas la release `version` (vide = OK)."""
     problems = []
+    if not has_changelog:
+        problems.append(
+            f"anonymator/nouveautes.md n'a pas d'entrée « v{version} » : la page "
+            f"Nouveautés de l'écran À propos n'annoncerait pas cette version. Renommer "
+            f"« À venir » en « v{version} — AAAA-MM-JJ ».")
     expected = f"v{version}"
     if expected not in tags_at_head:
         found = ", ".join(tags_at_head) if tags_at_head else "aucun tag"
@@ -78,7 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     root = Path(__file__).resolve().parents[1]
     try:
-        problems = release_problems(__version__, _tags_at_head(root), _dirty(root))
+        problems = release_problems(__version__, _tags_at_head(root), _dirty(root),
+                                    has_changelog=has_entry(__version__))
     except (OSError, subprocess.CalledProcessError) as e:
         problems = [f"impossible d'interroger git ({e})."]
     if problems:

@@ -203,3 +203,54 @@ def test_fichier_interrupteur_coupe_et_synchronise(qtbot, tmp_path):
     res = w.file_screen.run()
     assert res.output_path.read_text(encoding="utf-8") == "[PERSONNE] écrit à [PERSONNE]."
     assert w.pseudonyms.is_empty()
+
+
+# --- fichier illisible : le document précédent et sa table restent -------------
+
+def test_fichier_illisible_garde_la_table_et_le_fichier_precedent(qtbot, tmp_path):
+    """Ouvrir un fichier illisible (verrouillé par Excel, supprimé…) ne doit
+    rien effacer : sans ce garde, la table du document précédent était vidée
+    avant la lecture, et on ne pouvait plus remettre les vrais noms dans une
+    réponse d'IA."""
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    fs = w.file_screen
+    src = tmp_path / "contacts.csv"
+    src.write_text("nom;note\nClaire Martin;voir Hugo Dupont\n", encoding="utf-8")
+    fs.load_path(str(src))
+    fs.analyze()
+    qtbot.waitUntil(lambda: fs.session is not None, timeout=5000)
+    fs.run()
+    assert not w.pseudonyms.is_empty()
+    session, doc = fs.session, fs.doc
+
+    with patch("anonymator.ui.file_screen.QMessageBox.warning") as warn:
+        fs.load_path(str(tmp_path / "absent.csv"))
+    assert warn.called
+    assert not w.pseudonyms.is_empty()
+    assert w.pseudonyms.restore("[PERSONNE_2]").text == "Hugo Dupont"
+    assert fs.path == src and fs.session is session and fs.doc is doc
+    assert fs.btn_review.isEnabled()
+
+
+def test_fichier_bureautique_absent_garde_la_table(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    _analyser(w)
+    with patch("anonymator.ui.file_screen.QMessageBox.warning") as warn:
+        w.file_screen.load_path(str(tmp_path / "absent.xlsx"))
+    assert warn.called
+    assert not w.pseudonyms.is_empty()
+
+
+def test_pdf_illisible_garde_la_table(qtbot, tmp_path):
+    w = _fenetre_avec_ner(qtbot, tmp_path, NOMS)
+    _analyser(w)
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"%PDF-1.4 ceci n'est pas un vrai PDF")
+    with patch("anonymator.ui.pdf_screen.QMessageBox.warning") as warn:
+        w.pdf_screen.load_path(str(bad))
+    assert warn.called
+    assert not w.pseudonyms.is_empty()
+    with patch("anonymator.ui.pdf_screen.QMessageBox.warning") as warn:
+        w.pdf_screen.load_path(str(tmp_path / "absent.pdf"))
+    assert warn.called
+    assert not w.pseudonyms.is_empty()

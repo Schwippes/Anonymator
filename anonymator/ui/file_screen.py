@@ -253,11 +253,32 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             self.load_path(path)
 
     def load_path(self, path: str):
+        path = Path(path)
+        # Lire d'abord, effacer ensuite : un fichier illisible ou verrouillé
+        # (ouvert dans Excel…) laisse intacts le document en cours, sa revue et
+        # la table des pseudonymes — sinon on ne pouvait plus remettre les vrais
+        # noms dans une réponse d'IA. Sans ce garde, l'exception remontait aussi
+        # au filet de sécurité de __main__ (« Erreur inattendue »).
+        doc = None
+        try:
+            tabular = is_tabular(path)
+            if tabular:
+                # Un .txt délimité (FEC) suit le chemin du .csv : grille, plan
+                # de colonnes, revue par colonne — pas la revue texte libre.
+                doc = csv_io.read_csv(path)
+            else:
+                # Classeur, document, présentation, texte libre : lus plus tard
+                # (analyse hors thread UI) ; on vérifie seulement l'accès.
+                with open(path, "rb") as fh:
+                    fh.read(1)
+        except (OSError, UnicodeDecodeError, UnreadableText, csv.Error) as exc:
+            self._reject_file("Fichier illisible", str(exc))
+            return
         # Nouveau document : la table des pseudonymes du précédent est effacée.
         if self.on_new_document is not None:
             self.on_new_document()
-        self.path = Path(path)
-        self.doc = None
+        self.path = path
+        self.doc = doc
         self.session = None
         self._ooxml = None
         self._xlsx = None
@@ -272,24 +293,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         suffix = self.path.suffix.lower()
         self.btn_review.setEnabled(
             suffix in (".csv", ".txt", ".xlsx", ".docx", ".pptx"))
-        try:
-            tabular = is_tabular(self.path)
-        except (OSError, UnicodeDecodeError, UnreadableText) as exc:
-            self._reject_file("Fichier illisible", str(exc))
-            return
         if tabular:
-            # Un .txt délimité (FEC) suit le chemin du .csv : grille, plan de
-            # colonnes, revue par colonne — pas la revue texte libre.
-            # Lecture immédiate (l'aperçu en dépend) : un fichier illisible ou
-            # verrouillé doit se dire ici, en clair. Sans ce garde, l'exception
-            # remontait au filet de sécurité de __main__ et s'affichait en
-            # « Erreur inattendue », sans rapport avec ce que l'utilisateur venait
-            # de faire.
-            try:
-                self.doc = csv_io.read_csv(self.path)
-            except (OSError, UnicodeDecodeError, UnreadableText, csv.Error) as exc:
-                self._reject_file("Fichier illisible", str(exc))
-                return
             self.header_switch.blockSignals(True)     # reflet, pas une action
             self.header_switch.setChecked(self.doc.has_header)
             self.header_switch.blockSignals(False)
@@ -306,14 +310,9 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         self._set_meta()
 
     def _reject_file(self, title: str, detail: str) -> None:
-        """Abandonne le fichier en cours et le dit. L'écran revient à son état
-        « aucun fichier » : rien à analyser, rien à anonymiser."""
-        self.path = None
-        self.doc = None
-        self.btn_review.setEnabled(False)
-        self.header_switch.hide()
-        self.table.clear(); self.table.setRowCount(0); self.table.setColumnCount(0)
-        self._set_meta()
+        """Refuse le fichier demandé et le dit. Le document déjà ouvert (ou
+        l'écran vide) reste tel quel : rien n'est effacé pour un fichier qu'on
+        n'a pas pu lire."""
         QMessageBox.warning(self, title, detail)
 
     def _capture_choices(self) -> dict | None:

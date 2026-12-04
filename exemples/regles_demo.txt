@@ -1,0 +1,13 @@
+Note de suivi du dossier DOS-2024 0012 (fictif)
+
+1. Hélène Martin a rappelé ce matin.
+2. Sans accents : Helene Martin confirme le rendez-vous.
+3. Espace insécable : Hélène Martin signe le bon.
+4. Deux espaces : Hélène  Martin, en copie.
+5. Coupure de ligne : le dossier de Hélène
+   Martin est complet.
+6. Dossier avec espace fine insécable : DOS-2024 0013.
+7. Dossier avec trait d'union insécable : DOS‑2024 0014.
+8. Adhérent A1234567, et code plus long A12345678.
+9. Courrier : CUMA de la Vallée chez Jean Dupont, 06 12 34 56 78.
+10. M. Durand est absent ; le Projet Ardoise reprend lundi.

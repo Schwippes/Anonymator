@@ -1,4 +1,8 @@
 gliner>=0.2.13
+# Moteur des règles métier (anonymator/user_rules.py) : délai maximal par
+# recherche, que `re` n'offre pas. Déjà tiré par transformers (dépendance de
+# gliner), déclaré ici parce que le code l'importe directement.
+regex>=2023.10.3
 # Epingle : le parseur lxml ne resout plus les entites externes par
 # defaut depuis la 6.1. Le projet ne s'y fie pas (cf. files/ooxml/
 # xmlsafe.py), mais une version anterieure n'apporte aucun benefice

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from anonymator.textnorm import normalize
-from anonymator.user_rules import UserRules, Rule
+from anonymator.user_rules import UserRules, keep_term_rule
 
 _TYPE_TO_NER_LABEL = {
     "PERSON": "personne",
@@ -25,9 +25,7 @@ class Referential:
         self.tagger = None
 
     def _seed_rules_from_stoplist(self) -> UserRules:
-        return UserRules([Rule("simple", t, "keep", True,
-                               "importé de la liste d'exclusion")
-                          for t in self._stoplist])
+        return UserRules([keep_term_rule(t) for t in self._stoplist])
 
     def with_user_rules(self, user_rules: UserRules) -> "Referential":
         out = Referential(list(self._by_code.values()),

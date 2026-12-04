@@ -15,7 +15,8 @@ def detect_column(value: str, etype: str, ref: Referential,
     de la cellule : la cellule entière est l'entité. C'est ce qui garantit un
     traitement identique sur toute la colonne, là où le NER, appelé sur une
     valeur isolée et sans contexte, reconnaît « Nantes » mais pas
-    « La Rochelle ». Les règles utilisateur « conserver » restent prioritaires.
+    « La Rochelle ». Les règles utilisateur « conserver » restent prioritaires,
+    sauf sur une colonne forcée à la main.
 
     `force=True` court-circuite le garde `is_active` : c'est le chemin d'un
     forçage manuel de colonne, décision explicite de l'utilisateur devant son
@@ -30,6 +31,11 @@ def detect_column(value: str, etype: str, ref: Referential,
         return []
     start = len(value) - len(value.lstrip())
     entity = Entity(etype, stripped, start, start + len(stripped), "column", 1.0)
+    if force:
+        # Forçage manuel : l'utilisateur a décidé devant son fichier de masquer
+        # cette colonne ; une règle « Ne jamais masquer » à joker large ne doit
+        # pas en sortir des cellules en clair dans son dos.
+        return [entity]
     return apply_allow([entity], ref.user_rules)
 
 
@@ -55,5 +61,11 @@ def detect(text: str, ner: NerDetector, ref: Referential) -> list[Entity]:
     ner_entities = ner.detect(text, labels) if labels else []
     ner_entities = [e for e in ner_entities if ref.is_active(e.type)]
     forced = detect_forced(text, rules)
-    merged = merge_entities(deterministic + secrets + ner_entities + forced)
-    return apply_allow(merged, rules)
+    # « Ne jamais masquer » s'applique AVANT la fusion : appliquée après, elle
+    # retirait une entité gagnante avec tout ce que la fusion lui avait fait
+    # absorber (« CUMA de la Vallée chez Jean Dupont » gardé en entier, « Jean
+    # Dupont » détecté à part perdu). Puis une seconde fois sur le résultat,
+    # pour les morceaux qu'une fusion découpe (cf. merge._piece).
+    candidates = apply_allow(deterministic + secrets + ner_entities + forced,
+                             rules)
+    return apply_allow(merge_entities(candidates), rules)

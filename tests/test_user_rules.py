@@ -137,3 +137,114 @@ def test_keep_wins_over_mask_precedence():
     assert len(forced) == 1                       # le forçage a bien matché
     kept = apply_allow(forced, rules)
     assert kept == []                             # mais keep a le dernier mot
+
+
+# --- revue « gestion des règles » du 2026-12-04 --------------------------
+import pytest
+from anonymator.user_rules import (RuleTimeout, broad_keep_examples, fold,
+                                   is_too_costly, keep_term_rule)
+
+
+def _masked(text, rules):
+    return [text[e.start:e.end] for e in detect_forced(text, rules)]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Contact : Helene Martin.", "Helene Martin"),            # sans accents
+    ("Contact : HÉLÈNE MARTIN.", "HÉLÈNE MARTIN"),
+    ("Contact : Hélène Martin.", "Hélène Martin"),  # insécable
+    ("Contact : Hélène  Martin.", "Hélène  Martin"),          # deux espaces
+    ("Contact : Hélène\nMartin.", "Hélène\nMartin"),          # retour à la ligne
+])
+def test_mask_rule_survives_accents_and_spaces(text, expected):
+    rules = UserRules([Rule("simple", "Hélène Martin", "mask")])
+    assert _masked(text, rules) == [expected]
+
+
+def test_mask_rule_with_digits_and_narrow_nbsp():
+    rules = UserRules([Rule("simple", "DOS-#### ####", "mask")])
+    assert _masked("Dossier DOS-2024 0012 ouvert", rules) == ["DOS-2024 0012"]
+    # trait d'union insécable de Word
+    assert _masked("Dossier DOS‑2024 0012", rules) == ["DOS‑2024 0012"]
+
+
+def test_mask_rule_extends_to_whole_word():
+    rules = UserRules([Rule("simple", "A#######", "mask")])
+    assert _masked("Adhérent A12345678 inscrit", rules) == ["A12345678"]
+    assert _masked("réf XA1234567", rules) == ["XA1234567"]
+
+
+def test_star_stops_at_spaces():
+    rules = UserRules([Rule("simple", "FACT.*", "mask")])
+    assert _masked("Pièce FACT.01/01/2023 réglée par Jean Dupont", rules) == ["FACT.01/01/2023"]
+    assert not UserRules([Rule("simple", "CUMA*", "keep")]).keep_matches(
+        "CUMA de la Vallée chez Jean Dupont")
+
+
+def test_keep_rule_ignores_accents_and_nbsp():
+    rules = UserRules([Rule("simple", "Société Générale", "keep")])
+    assert rules.keep_matches("SOCIETE GENERALE")
+
+
+def test_fold_maps_back_to_original_offsets():
+    folded, idx = fold("é  x")
+    assert folded == "e x"
+    assert idx == [0, 1, 3]
+
+
+def test_catastrophic_regex_raises_instead_of_freezing():
+    import anonymator.user_rules as ur
+    rules = UserRules([Rule("regex", "(a|aa)+$", "mask")])
+    old = ur.DETECT_TIMEOUT
+    ur.DETECT_TIMEOUT = 0.2
+    try:
+        with pytest.raises(RuleTimeout, match="trop de temps"):
+            detect_forced("a" * 60 + "!", rules)
+    finally:
+        ur.DETECT_TIMEOUT = old
+
+
+def test_cost_probe():
+    assert is_too_costly(compile_pattern("regex", "(a|aa)+$"))
+    assert is_too_costly(compile_pattern("simple", "*a*a*a*a*b"))
+    assert not is_too_costly(compile_pattern("simple", "A#######"))
+    assert not is_too_costly(compile_pattern("regex", r"PRJ-\d{4}"))
+
+
+def test_broad_keep_examples():
+    assert "jean.dupont@exemple.fr" in broad_keep_examples("simple", "*")
+    assert "Alain" in broad_keep_examples("simple", "A*")
+    assert broad_keep_examples("simple", "A#######") == []
+    assert broad_keep_examples("simple", "Dupont") == []    # valeur exacte voulue
+
+
+@pytest.mark.parametrize("d, problem", [
+    ({"pattern": None}, "motif"),
+    ({"pattern": ""}, "motif"),
+    ({"pattern": "Durand", "action": "masquer"}, "action"),
+    ({"pattern": "Durand", "mode": "joker"}, "mode"),
+    ({"pattern": "A(", "mode": "regex"}, "invalide"),
+])
+def test_bad_rules_are_flagged_not_crashing(d, problem):
+    rules = UserRules.from_dicts([d])
+    assert len(rules.invalid) == 1
+    assert problem in rules.problem(rules.rules[0])
+    assert detect_forced("Durand A(", rules) == []
+    assert rules.to_dicts()[0]["pattern"] == d["pattern"]    # gardée telle quelle
+
+
+def test_lenient_fields():
+    rules = UserRules.from_dicts([
+        {"pattern": "Martin", "action": "mask", "enabled": "false"},
+        {"pattern": r"P\d+", "action": "mask", "mode": "expert"},
+    ])
+    assert rules.rules[0].enabled is False
+    assert rules.rules[1].mode == "regex"
+    assert _masked("Martin P12", rules) == ["P12"]
+
+
+def test_stoplist_term_with_wildcard_chars_stays_literal():
+    r = keep_term_rule("Lot #3")
+    rules = UserRules([r])
+    assert rules.keep_matches("Lot #3")
+    assert not rules.keep_matches("Lot 53")

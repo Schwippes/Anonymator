@@ -4,13 +4,14 @@ import sys
 from pathlib import Path
 
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-                               QLabel, QComboBox, QLineEdit,
+                               QLabel, QComboBox, QLineEdit, QMessageBox,
                                QTableWidget, QHeaderView, QAbstractItemView)
 from anonymator.ui.components.header import HeaderBand
 from anonymator.ui.components.nav_band import NavBand
 from anonymator.ui.components.cards import Card
 from anonymator.ui.theme import color
-from anonymator.user_rules import UserRules, Rule, compile_pattern
+from anonymator.user_rules import (UserRules, Rule, compile_pattern,
+                                   is_too_costly, broad_keep_examples)
 
 
 class RulesScreen(QWidget):
@@ -32,7 +33,9 @@ class RulesScreen(QWidget):
             "codification interne (ex. A####### = A + 7 chiffres, FACT.* = "
             "convention de nommage). « Toujours masquer » remplace par "
             "[REGLE-INTERNE]. Mode simple : # = un chiffre, ? = un caractère, "
-            "* = n'importe quoi. Mode expert : expression régulière.")
+            "* = n'importe quelle suite sans espace. Mode expert : expression "
+            "régulière. Majuscules, accents et espaces insécables sont "
+            "ignorés : « Hélène Martin » vaut aussi pour « HELENE MARTIN ».")
         help_rules.setWordWrap(True); help_rules.setObjectName("muted")
         body.addWidget(title); body.addWidget(help_rules)
 
@@ -56,22 +59,27 @@ class RulesScreen(QWidget):
         table_card = Card("layers", "Règles définies")
         self.count_badge = QLabel(""); self.count_badge.setObjectName("occBadge")
         table_card.head.addWidget(self.count_badge)
-        self.rules_table = QTableWidget(0, 5)
-        self.rules_table.setHorizontalHeaderLabels(["MOTIF", "MODE", "ACTION", "NOTE", ""])
+        self.problems_label = QLabel(""); self.problems_label.setObjectName("muted")
+        self.problems_label.setWordWrap(True); self.problems_label.hide()
+        table_card.body.addWidget(self.problems_label)
+        # Colonnes : ACTIVE, MOTIF, MODE, ACTION, NOTE, supprimer.
+        self.rules_table = QTableWidget(0, 6)
+        self.rules_table.setHorizontalHeaderLabels(["ACTIVE", "MOTIF", "MODE", "ACTION", "NOTE", ""])
         self.rules_table.verticalHeader().setVisible(False)
         self.rules_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.rules_table.setSelectionMode(QAbstractItemView.NoSelection)
         hh = self.rules_table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.Stretch)
-        hh.setSectionResizeMode(3, QHeaderView.Stretch)
-        hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(1, QHeaderView.Stretch)
+        hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        hh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         # Colonne ACTION : largeur fixe calculée depuis le badge le plus long
         # (« Ne jamais masquer »). ResizeToContents ignore les widgets de
         # cellule selon l'environnement, ce qui rognait la pastille.
         from anonymator.ui.components.rule_action_badge import RuleActionBadge
-        hh.setSectionResizeMode(2, QHeaderView.Fixed)
-        self.rules_table.setColumnWidth(2, RuleActionBadge("keep").sizeHint().width() + 24)
+        hh.setSectionResizeMode(3, QHeaderView.Fixed)
+        self.rules_table.setColumnWidth(3, RuleActionBadge("keep").sizeHint().width() + 24)
         table_card.body.addWidget(self.rules_table)
         body.addWidget(table_card)
 
@@ -87,59 +95,154 @@ class RulesScreen(QWidget):
         body.addLayout(path_row)
         self._reload_rules()
 
+    # ---------- lecture / affichage ----------
+    def _refresh_from_disk(self):
+        """Relit le fichier avant toute modification et à chaque affichage :
+        l'écran gardait la copie lue au démarrage et écrasait, au premier ajout,
+        un fichier retouché à la main ou remplacé par celui d'un collègue."""
+        if self.rules_path:
+            self.user_rules = UserRules.load(self.rules_path)
+
+    def showEvent(self, event):
+        self._refresh_from_disk()
+        self._reload_rules()
+        super().showEvent(event)
+
     def _reload_rules(self):
         from PySide6.QtWidgets import QTableWidgetItem, QPushButton, QWidget, QHBoxLayout
         from PySide6.QtCore import Qt
         from anonymator.ui.components.rule_action_badge import RuleActionBadge
+        from anonymator.ui.components.toggle import ToggleSwitch
         from anonymator.ui.icons import icon
         self.rules_table.setRowCount(0)
+        problems = []
         for r in self.user_rules.rules:
             row = self.rules_table.rowCount()
             self.rules_table.insertRow(row)
-            self.rules_table.setItem(row, 0, QTableWidgetItem(r.pattern))
-            mode_lbl = "SIMPLE" if r.mode == "simple" else "EXPERT"
-            self.rules_table.setItem(row, 1, QTableWidgetItem(mode_lbl))
+            problem = self.user_rules.problem(r)
+            toggle_cell = QWidget(); tl = QHBoxLayout(toggle_cell)
+            tl.setContentsMargins(8, 4, 8, 4)
+            tog = ToggleSwitch(); tog.setChecked(bool(r.enabled))
+            tog.setToolTip("Désactiver sans supprimer")
+            tog.toggled.connect(lambda on, rule=r: self.set_enabled(rule, on))
+            tl.addWidget(tog, 0, Qt.AlignCenter)
+            self.rules_table.setCellWidget(row, 0, toggle_cell)
+            shown = r.pattern if isinstance(r.pattern, str) else repr(r.pattern)
+            item = QTableWidgetItem(f"⚠ {shown}" if problem else shown)
+            if problem:
+                item.setToolTip(f"Règle sans effet : {problem}")
+                problems.append(f"« {shown} » ({problem})")
+            self.rules_table.setItem(row, 1, item)
+            mode_lbl = "SIMPLE" if r.mode == "simple" else (
+                "EXPERT" if r.mode == "regex" else str(r.mode).upper())
+            self.rules_table.setItem(row, 2, QTableWidgetItem(mode_lbl))
             badge_cell = QWidget(); bl = QHBoxLayout(badge_cell)
             bl.setContentsMargins(8, 4, 8, 4); bl.setSpacing(0)
-            bl.addWidget(RuleActionBadge(r.action), 0, Qt.AlignLeft | Qt.AlignVCenter)
+            if r.action in ("keep", "mask"):
+                bl.addWidget(RuleActionBadge(r.action), 0, Qt.AlignLeft | Qt.AlignVCenter)
+            else:
+                bl.addWidget(QLabel(f"? {r.action}"), 0, Qt.AlignLeft | Qt.AlignVCenter)
             bl.addStretch()
-            self.rules_table.setCellWidget(row, 2, badge_cell)
-            self.rules_table.setItem(row, 3, QTableWidgetItem(r.note or ""))
+            self.rules_table.setCellWidget(row, 3, badge_cell)
+            self.rules_table.setItem(row, 4, QTableWidgetItem(str(r.note or "")))
             btn = QPushButton(); btn.setObjectName("ghost"); btn.setFixedWidth(34)
             btn.setIcon(icon("trash", color("text_muted"), 16))
-            btn.clicked.connect(lambda _=False, rule=r: self.remove_rule(rule))
-            self.rules_table.setCellWidget(row, 4, btn)
-        self.count_badge.setText(f"{len(self.user_rules.rules)} règles")
+            btn.setToolTip("Supprimer la règle")
+            btn.clicked.connect(lambda _=False, rule=r: self.remove_rule(rule, confirm=True))
+            self.rules_table.setCellWidget(row, 5, btn)
+        n = len(self.user_rules.rules)
+        self.count_badge.setText(f"{n} règles" + (f" · {len(problems)} sans effet" if problems else ""))
+        if problems:
+            self.problems_label.setText(
+                "⚠ Ces règles sont sans effet tant qu'elles ne sont pas "
+                "corrigées dans le fichier ou recréées ici : " + " ; ".join(problems))
+            self.problems_label.show()
+        else:
+            self.problems_label.hide()
         self.rules_table.resizeRowsToContents()
 
+    # ---------- modifications ----------
     def _on_add_rule_clicked(self):
         mode = "simple" if self.rule_mode.currentText() == "simple" else "regex"
         action = "keep" if self.rule_action.currentIndex() == 0 else "mask"
         self.add_rule(mode=mode, pattern=self.rule_pattern.text().strip(),
-                      action=action, note=self.rule_note.text().strip())
+                      action=action, note=self.rule_note.text().strip(),
+                      confirm=True)
 
-    def add_rule(self, mode: str, pattern: str, action: str, note: str = ""):
-        if not pattern:
-            self.rule_error.setText("Le motif est vide.")
-            return
-        if compile_pattern(mode, pattern) is None:
-            self.rule_error.setText("Expression régulière invalide.")
-            return
-        self.rule_error.setText("")
-        self.user_rules.rules.append(Rule(mode, pattern, action, True, note))
+    def _confirm_broad_keep(self, examples: list[str]) -> bool:
+        r = QMessageBox.warning(
+            self, "Règle très large",
+            "Cette règle « Ne jamais masquer » laisserait aussi en clair des "
+            "données personnelles, par exemple :\n\n  " + "\n  ".join(examples)
+            + "\n\nLes valeurs couvertes ne seront plus jamais masquées, quel "
+            "que soit le document. L'ajouter quand même ?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return r == QMessageBox.Yes
+
+    def _save_and_apply(self):
         self.user_rules = UserRules(self.user_rules.rules)   # recompile
         if self.rules_path:
             self.user_rules.save(self.rules_path)
-        self.rule_pattern.clear(); self.rule_note.clear()
         self._reload_rules(); self.on_apply()
 
-    def remove_rule(self, rule: Rule):
+    def add_rule(self, mode: str, pattern: str, action: str, note: str = "",
+                 confirm: bool = False):
+        """`confirm` : demander confirmation d'une règle « Ne jamais masquer »
+        qui couvrirait des données personnelles (clic sur « Ajouter »).
+        Sans confirmation possible (appel direct), une telle règle est refusée."""
+        if not pattern:
+            self.rule_error.setText("Le motif est vide.")
+            return
+        pat = compile_pattern(mode, pattern)
+        if pat is None:
+            self.rule_error.setText("Expression régulière invalide.")
+            return
+        if is_too_costly(pat):
+            self.rule_error.setText(
+                "Motif trop coûteux : il bloquerait l'analyse des longs "
+                "documents. Simplifiez-le (moins de jokers ou de répétitions "
+                "imbriquées).")
+            return
+        if action == "keep":
+            examples = broad_keep_examples(mode, pattern)
+            if examples and not (confirm and self._confirm_broad_keep(examples)):
+                self.rule_error.setText(
+                    "Règle non ajoutée : elle laisserait en clair des données "
+                    "personnelles (ex. " + ", ".join(examples[:3]) + ").")
+                return
+        self.rule_error.setText("")
+        self._refresh_from_disk()
+        self.user_rules.rules.append(Rule(mode, pattern, action, True, note))
+        self.rule_pattern.clear(); self.rule_note.clear()
+        self._save_and_apply()
+
+    def remove_rule(self, rule: Rule, confirm: bool = False):
+        if confirm:
+            r = QMessageBox.question(
+                self, "Supprimer la règle",
+                f"Supprimer la règle « {rule.pattern} » ? Cette action est "
+                "définitive. Pour la suspendre, utilisez plutôt l'interrupteur.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if r != QMessageBox.Yes:
+                return
+        self._refresh_from_disk()
         if rule in self.user_rules.rules:
             self.user_rules.rules.remove(rule)
-            self.user_rules = UserRules(self.user_rules.rules)
-            if self.rules_path:
-                self.user_rules.save(self.rules_path)
-            self._reload_rules(); self.on_apply()
+            self._save_and_apply()
+        else:
+            self._reload_rules()
+
+    def set_enabled(self, rule: Rule, enabled: bool):
+        """Interrupteur : suspend une règle sans la perdre."""
+        self._refresh_from_disk()
+        for r in self.user_rules.rules:
+            if r == rule:
+                r.enabled = enabled
+                break
+        else:
+            self._reload_rules()
+            return
+        self._save_and_apply()
 
     def _open_rules_folder(self):
         if not self.rules_path:

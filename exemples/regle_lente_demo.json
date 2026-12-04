@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "mode": "regex",
+      "pattern": "(a|aa)+$",
+      "action": "mask",
+      "enabled": true,
+      "note": "règle catastrophique (exemple)"
+    }
+  ]
+}

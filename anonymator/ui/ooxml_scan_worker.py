@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
+from anonymator.ui.error_message import worker_error_message
 from anonymator.files.ooxml import scan, docx_io, pptx_io
 
 
@@ -37,4 +38,4 @@ class OoxmlScanWorker(QThread):
             scanned = scan.scan_units(units, ner, self._ref)
             self.scan_finished.emit(OoxmlScanResult(fmt, doc, units, scanned))
         except Exception as exc:  # noqa: BLE001 — remonté à l'UI via error
-            self.error.emit(str(exc))
+            self.error.emit(worker_error_message(exc))

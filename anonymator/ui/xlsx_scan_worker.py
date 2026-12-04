@@ -1,5 +1,6 @@
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
+from anonymator.ui.error_message import worker_error_message
 from anonymator.files import xlsx_io
 
 
@@ -24,4 +25,4 @@ class XlsxScanWorker(QThread):
             self.scan_finished.emit(
                 xlsx_io.scan_workbook(self._path, ner, self._ref, self._headers))
         except Exception as exc:  # noqa: BLE001 — remonté à l'UI via error
-            self.error.emit(str(exc))
+            self.error.emit(worker_error_message(exc))

@@ -104,3 +104,34 @@ def test_about_screen_without_changelog(qtbot, monkeypatch):
     monkeypatch.setattr(changelog, "load", lambda *a: [])
     scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
     assert scr.changelog_toggles == []
+
+
+def test_each_version_links_to_its_tag(qtbot, monkeypatch):
+    from anonymator.ui.about_screen import AboutScreen
+    opened = []
+    monkeypatch.setattr("anonymator.ui.about_screen.QDesktopServices.openUrl",
+                        lambda url: opened.append(url.toString()))
+    scr = AboutScreen(on_back=lambda: None); qtbot.addWidget(scr)
+    expected = [f"https://github.com/gudr-perso/Anonymator/tree/v{r.version}"
+                for r in scr.changelog_entries]
+    for link, url in zip(scr.changelog_links, expected):
+        assert url in link.text()
+        link.linkActivated.emit(url)
+    assert opened == expected
+
+
+def test_displayed_versions_are_tagged():
+    """Le lien ne doit pas mener à une page 404 : chaque version affichée a son tag.
+    (La version de l'exe est garantie taguée par `anonymator.release check`.)"""
+    import subprocess
+    import pytest
+    try:
+        tags = subprocess.run(["git", "-C", str(ROOT), "tag", "-l", "v*"],
+                              capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("git indisponible")
+    if not tags:
+        pytest.skip("clone sans tags")
+    for rel in changelog.recent(changelog.load(), __version__):
+        if rel.version != __version__:
+            assert f"v{rel.version}" in tags, rel.version

@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_URL = "https://github.com/gudr-perso/Anonymator"
+from anonymator.changelog import REPO_URL  # source unique, réexportée
 
 COPYRIGHT = "© 2026 les contributeurs d'Anonymator"
 NO_WARRANTY = ("Ce programme est fourni SANS AUCUNE GARANTIE, dans la mesure "

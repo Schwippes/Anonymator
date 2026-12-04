@@ -82,6 +82,7 @@ class AboutScreen(QWidget):
         # Carte nouveautés : version en cours dépliée, les précédentes repliées
         self.changelog_entries = changelog.recent(changelog.load(), __version__)
         self.changelog_toggles: list[QToolButton] = []
+        self.changelog_links: list[QLabel] = []
         if self.changelog_entries:
             body.addWidget(self._build_changelog(self.changelog_entries))
 
@@ -157,8 +158,17 @@ class AboutScreen(QWidget):
             toggle.toggled.connect(_sync)
             toggle.setChecked(i == 0)
             _sync(i == 0)
-            card.body.addWidget(toggle); card.body.addWidget(details)
+            # Lien vers le tag de la version : s'ouvre dans le navigateur,
+            # l'application elle-même ne va pas en ligne.
+            link = QLabel(f'<a href="{rel.tag_url}">Code source v{rel.version}</a>')
+            link.setTextFormat(Qt.RichText); link.setOpenExternalLinks(False)
+            link.setCursor(Qt.PointingHandCursor)
+            link.setStyleSheet("font-size: 11px;")
+            link.linkActivated.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
+            head = QHBoxLayout(); head.addWidget(toggle); head.addStretch(); head.addWidget(link)
+            card.body.addLayout(head); card.body.addWidget(details)
             self.changelog_toggles.append(toggle)
+            self.changelog_links.append(link)
         return card
 
     @staticmethod

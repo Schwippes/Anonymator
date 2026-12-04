@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+REPO_URL = "https://github.com/gudr-perso/Anonymator"
 CHANGELOG_PATH = Path(__file__).resolve().parent / "nouveautes.md"
 SHOWN = 5          # nombre de versions affichées dans l'écran
 
@@ -27,6 +28,11 @@ class Release:
     version: str
     date: date
     items: tuple[str, ...]
+
+    @property
+    def tag_url(self) -> str:
+        """Code source de la version sur GitHub (tag vX.Y.Z, posé à la release)."""
+        return f"{REPO_URL}/tree/v{self.version}"
 
     @property
     def date_label(self) -> str:

@@ -93,3 +93,4 @@ def test_enregistrement_ne_conserve_aucune_metadonnee(tmp_path):
     out = tmp_path / "sortie.jpg"
     image_io.save_image(image_io.load_image(src), out)
     assert dict(Image.open(out).getexif()) == {}
+

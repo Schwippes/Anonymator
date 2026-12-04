@@ -2,6 +2,7 @@
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
+from anonymator.ui.error_message import worker_error_message
 from anonymator.files.anonymize_file import anonymize_file
 
 
@@ -26,4 +27,4 @@ class FileAnonymizeWorker(QThread):
                                     has_header=self._has_header)
             self.done.emit(result)
         except Exception as exc:   # noqa: BLE001 — remonté à l'UI via error
-            self.error.emit(str(exc))
+            self.error.emit(worker_error_message(exc))

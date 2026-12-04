@@ -1,0 +1,46 @@
+{
+  "rules": [
+    {
+      "mode": "simple",
+      "pattern": "Hélène Martin",
+      "action": "mask",
+      "enabled": true,
+      "note": "cliente du dossier"
+    },
+    {
+      "mode": "simple",
+      "pattern": "DOS-#### ####",
+      "action": "mask",
+      "enabled": true,
+      "note": "numéros de dossier"
+    },
+    {
+      "mode": "simple",
+      "pattern": "A#######",
+      "action": "mask",
+      "enabled": true,
+      "note": "numéros d'adhérent"
+    },
+    {
+      "mode": "simple",
+      "pattern": "CUMA*",
+      "action": "keep",
+      "enabled": true,
+      "note": "nos CUMA (un seul mot)"
+    },
+    {
+      "mode": "simple",
+      "pattern": "Durand",
+      "action": "masquer",
+      "enabled": true,
+      "note": "écrite à la main : action inconnue"
+    },
+    {
+      "mode": "simple",
+      "pattern": "Projet Ardoise",
+      "action": "mask",
+      "enabled": "false",
+      "note": "désactivée à la main"
+    }
+  ]
+}

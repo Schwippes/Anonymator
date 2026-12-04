@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # scripts/build.sh
 # Build + zip d'une (ou des) marque(s) Anonymator sur macOS.
-#   ./scripts/build.sh cap | cuma | dev | all
+#   ./scripts/build.sh cap | cuma | dev | all [--hors-release]
+#
+# Un build cap / cuma / all est une release : il doit sortir du commit qui porte
+# le tag v<version>, sans fichier modifie (python -m anonymator.release check).
+# --hors-release passe outre pour un essai : l'archive est alors marquee
+# « -hors-release » et ne doit pas etre diffusee.
 #
 # Pendant macOS de scripts/build.ps1. Deux differences de fond avec Windows :
 #   - PyInstaller produit un .app (bloc BUNDLE du .spec) en plus du dossier
@@ -13,7 +18,13 @@ set -euo pipefail
 brand="${1:-}"
 case "$brand" in
     cap|cuma|dev|all) ;;
-    *) echo "Usage: $0 {cap|cuma|dev|all}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {cap|cuma|dev|all} [--hors-release]" >&2; exit 2 ;;
+esac
+hors_release=0
+case "${2:-}" in
+    "") ;;
+    --hors-release) hors_release=1 ;;
+    *) echo "Option inconnue : $2" >&2; exit 2 ;;
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -29,6 +40,20 @@ version="$("$python" -c 'import anonymator; print(anonymator.__version__)')"
 # jamais recopiee en dur — cf. anonymator/core/model_status.py.
 model_size="$("$python" -c 'from anonymator.core.model_status import MODEL_DOWNLOAD_SIZE; print(MODEL_DOWNLOAD_SIZE)')"
 arch="$(uname -m)"
+
+# Garde-fou : la version affichee par l'app (__version__) doit etre celle du
+# code compile. Refus si le commit ne porte pas le tag v$version ou si des
+# fichiers suivis sont modifies.
+suffix=""
+if [[ "$brand" != "dev" ]]; then
+    if (( hors_release )); then
+        suffix="-hors-release"
+        echo "ATTENTION : build hors release, archive marquee '$suffix', a ne pas diffuser." >&2
+    elif ! "$python" -m anonymator.release check; then
+        echo "Build refuse. Pour un simple essai : $0 $brand --hors-release" >&2
+        exit 1
+    fi
+fi
 
 # Noms lus dans anonymator/brand.py plutot que recopies ici : la table BRANDS
 # est la source de verite unique. Renvoie « exe_name<TAB>product_name ».
@@ -123,7 +148,7 @@ for b in "${targets[@]}"; do
         continue
     fi
     apos="'"
-    stem="${product//$apos/}-v$version-macOS-$arch"
+    stem="${product//$apos/}-v$version-macOS-$arch$suffix"
 
     # Dossier de diffusion : le .app, plus le LICENSE et les exemples A COTE
     # du bundle. Rien n'est ajoute *dans* le .app : toute modification

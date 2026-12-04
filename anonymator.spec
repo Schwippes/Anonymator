@@ -7,6 +7,7 @@ import os
 import sys
 from anonymator import __version__
 from anonymator.brand import BRANDS, DEV_BRAND, build_target
+from anonymator.release import version_tuple
 
 # Marque de build (packaging, PAS runtime) : cap | cuma | dev (défaut).
 _BUILD_BRAND = os.environ.get('ANONYMATOR_BUILD_BRAND', 'dev')
@@ -135,6 +136,28 @@ a = Analysis(
 
 pyz = PYZ(a.pure, a.zipped_data)
 
+# Ressource de version Windows (Propriétés > Détails de l'exe) : même numéro
+# que l'écran « À propos », tiré de __version__ au moment du build.
+_WIN_VERSION = None
+if sys.platform == 'win32':
+    from PyInstaller.utils.win32.versioninfo import (
+        VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct,
+        VarFileInfo, VarStruct)
+    _vt = version_tuple(__version__)
+    _WIN_VERSION = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=_vt, prodvers=_vt),
+        kids=[
+            StringFileInfo([StringTable('040C04B0', [
+                StringStruct('ProductName', _BRAND.product_name),
+                StringStruct('FileDescription', _BRAND.product_name),
+                StringStruct('ProductVersion', __version__),
+                StringStruct('FileVersion', __version__),
+                StringStruct('OriginalFilename', f'{_EXE_NAME}.exe'),
+                StringStruct('LegalCopyright', 'AGPL-3.0-or-later'),
+            ])]),
+            VarFileInfo([VarStruct('Translation', [0x040C, 1200])]),
+        ])
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -157,6 +180,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=f'anonymator/ui/assets/{_ICON}',
+    version=_WIN_VERSION,
 )
 
 coll = COLLECT(

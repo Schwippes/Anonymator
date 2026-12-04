@@ -67,8 +67,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
+      # Un tag v* construit une release (garde-fou tag = __version__ dans
+      # build.sh). Un lancement manuel depuis une branche est un essai :
+      # archive marquee « -hors-release », a ne pas diffuser.
       - name: Build
-        run: ./scripts/build.sh "${{ inputs.brand || 'all' }}"
+        run: ./scripts/build.sh "${{ inputs.brand || 'all' }}" ${{ github.ref_type != 'tag' && '--hors-release' || '' }}
 
       # Le vrai piege de PyInstaller n'est pas le build mais le demarrage :
       # dylib manquante, plugin Qt absent... On lance donc chaque binaire gele

@@ -31,6 +31,12 @@ def test_example_dataset_is_present_in_repo():
     # Un exemple par module : Fichier (csv/xlsx), PDF, Image, Texte.
     assert (exdir / "capture_mail_demo.png").exists()
     assert (exdir / "texte_demo.txt").exists()
+    assert (exdir / "Contrat_prestation_Ateliers_Tanguy_EURL.docx").exists()
+    assert (exdir / "Bulletin_de_paie_2025-06_LACROIX_Damien.pdf").exists()
+    # Nom normalisé <Siren>FEC<AAAAMMJJ de clôture>.txt (art. A. 47 A-1 du LPF)
+    assert (exdir / "997465075FEC20251231.txt").exists()
+    # Fiche de lecture du jeu : ce que contient chaque fichier, quoi vérifier.
+    assert (exdir / "README.md").exists()
 
 
 def test_build_script_ships_examples_next_to_exe():

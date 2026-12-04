@@ -69,5 +69,6 @@ class XlsxReviewSession(TabularReviewSession):
         xlsx_io.postprocess_workbook(self.result.workbook, self.result.ner,
                                      self.ref, report)
         xlsx_io.purge_metadata(self.result.workbook, report)
-        self.result.workbook.save(out_path)
+        xlsx_io.save_workbook(self.result.workbook, self.result.ner, self.ref,
+                              report, out_path)
         return report

@@ -60,6 +60,12 @@ class OoxmlReviewSession(ReviewSessionBase):
         retained = {i: self._retained(i) for i in self._scanned}
         retained = {i: v for i, v in retained.items() if v}
         report = scan.apply_units(self._units, retained, self.ref)
-        self._save_fn(out_path)
+        try:
+            self._save_fn(out_path)
+        finally:
+            # Le document en mémoire reste celui de la revue : sans retour au
+            # texte d'origine, l'aperçu montrait le texte déjà masqué après un
+            # premier enregistrement.
+            self._restore_units()
         self._post_fn(out_path, report)
         return report

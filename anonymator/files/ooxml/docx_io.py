@@ -33,6 +33,7 @@ _TC = f"{{{_W}}}tc"
 _SDT = f"{{{_W}}}sdt"
 _SDT_CONTENT = f"{{{_W}}}sdtContent"
 _TXBX = f"{{{_W}}}txbxContent"
+_CUSTOM_XML = f"{{{_W}}}customXml"
 
 
 def _iter_container(element, location: str):
@@ -51,6 +52,26 @@ def _iter_container(element, location: str):
             content = child.find(_SDT_CONTENT)
             if content is not None:
                 yield from _iter_container(content, location)
+        elif child.tag == _CUSTOM_XML:
+            yield from _iter_container(child, location)
+
+
+def _children(element, tag: str):
+    """Enfants `tag` de `element`, y compris ceux qu'enveloppe un contrôle de
+    contenu (<w:sdt>) ou une balise XML personnalisée (<w:customXml>).
+
+    Une section répétitive de formulaire range ses lignes dans
+    `<w:tbl><w:sdt><w:sdtContent><w:tr>` : un simple `findall(_TR)` ne les
+    voyait pas, et leur texte n'était ni montré à la revue ni masqué."""
+    for child in element:
+        if child.tag == tag:
+            yield child
+        elif child.tag == _SDT:
+            content = child.find(_SDT_CONTENT)
+            if content is not None:
+                yield from _children(content, tag)
+        elif child.tag == _CUSTOM_XML:
+            yield from _children(child, tag)
 
 
 def _iter_table(tbl, prefix: str):
@@ -58,8 +79,8 @@ def _iter_table(tbl, prefix: str):
     visitée qu'une fois. Les tableaux imbriqués sont pris par la récursion de
     `_iter_container`."""
     base = "" if prefix == "Corps" else f"{prefix} / "
-    for ri, tr in enumerate(tbl.findall(_TR), 1):
-        for ci, tc in enumerate(tr.findall(_TC), 1):
+    for ri, tr in enumerate(_children(tbl, _TR), 1):
+        for ci, tc in enumerate(_children(tr, _TC), 1):
             yield from _iter_container(tc, f"{base}Tableau L{ri}C{ci}")
 
 

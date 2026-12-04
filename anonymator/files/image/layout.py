@@ -36,6 +36,8 @@ def _same_line(a: OcrBox, b: OcrBox) -> bool:
 def _group_lines(boxes: list[OcrBox]) -> list[list[OcrBox]]:
     """Regroupe en lignes, puis trie chaque ligne gauche→droite et les lignes
     haut→bas."""
+    if boxes and all(b.line >= 0 for b in boxes):
+        return _group_engine_lines(boxes)
     lines: list[list[OcrBox]] = []
     for box in sorted(boxes, key=lambda b: (b.rect[1], b.rect[0])):
         for line in lines:
@@ -48,6 +50,42 @@ def _group_lines(boxes: list[OcrBox]) -> list[list[OcrBox]]:
         line.sort(key=lambda b: b.rect[0])
     lines.sort(key=lambda line: min(b.rect[1] for b in line))
     return lines
+
+
+def _band(words: list[OcrBox]) -> tuple[float, float]:
+    """Bande verticale médiane d'une ligne du moteur : celle de son mot du
+    milieu. Sur une ligne qui penche, l'englobant de la ligne entière déborde
+    sur les voisines ; la bande d'un mot, non."""
+    tops = sorted(b.rect[1] for b in words)
+    bottoms = sorted(b.rect[3] for b in words)
+    return tops[len(tops) // 2], bottoms[len(bottoms) // 2]
+
+
+def _group_engine_lines(boxes: list[OcrBox]) -> list[list[OcrBox]]:
+    """Garde ensemble les mots d'une même ligne lue par le moteur — une photo
+    un peu penchée faisait chevaucher les mots de deux lignes voisines, et le
+    téléphone ou l'IBAN, coupés, n'étaient plus détectés. Deux lignes du
+    moteur à la même hauteur (libellé et valeur séparés) forment une rangée."""
+    engine: dict[int, list[OcrBox]] = {}
+    for box in boxes:
+        engine.setdefault(box.line, []).append(box)
+    units = [sorted(words, key=lambda b: b.rect[0]) for words in engine.values()]
+    rows: list[tuple[tuple[float, float], list[list[OcrBox]]]] = []
+    for unit in sorted(units, key=lambda u: _band(u)[0]):
+        top, bottom = _band(unit)
+        for i, ((rtop, rbottom), members) in enumerate(rows):
+            overlap = min(bottom, rbottom) - max(top, rtop)
+            shortest = min(bottom - top, rbottom - rtop)
+            if shortest > 0 and overlap / shortest >= _LINE_OVERLAP_RATIO:
+                members.append(unit)
+                break
+        else:
+            rows.append(((top, bottom), [unit]))
+    out: list[list[OcrBox]] = []
+    for _band_row, members in rows:
+        members.sort(key=lambda u: u[0].rect[0])
+        out.append([b for unit in members for b in unit])
+    return out
 
 
 def page_from_boxes(boxes: list[OcrBox], page_index: int = 0) -> PageText:

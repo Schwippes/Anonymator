@@ -18,7 +18,7 @@ def test_le_perimetre_image_ne_promet_pas_l_exhaustivite():
     assert "analysé" not in traite
 
 
-def test_la_carte_perimetre_accepte_le_format_image():
+def test_la_carte_perimetre_accepte_le_format_image(qtbot):
     from anonymator.ui.components.perimetre_card import PerimetreCard
     card = PerimetreCard("image")
     assert "manuscrit" in card.rendered_text().lower()

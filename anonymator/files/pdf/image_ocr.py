@@ -14,6 +14,7 @@ l'utilisateur la voit à la revue et peut y tracer une zone manuelle."""
 import fitz
 from PIL import Image
 
+from anonymator.files.image import orientation
 from anonymator.files.image.layout import page_from_boxes
 from anonymator.files.image.ocr import OcrBox
 from anonymator.files.textlayer import PageText, WordBox
@@ -74,52 +75,10 @@ def _covers_native_word(box: OcrBox, native: list[WordBox]) -> bool:
     return False
 
 
-# Part minimale des mots (3 caractères et plus) plus hauts que larges pour
-# tenir le texte de l'image pour couché : l'OCR lit alors les mots un à un,
-# mais l'ordre de lecture rebâti ligne par ligne les mélange (« Claire 12 34 /
-# Martin 56 78 ») et plus rien n'est détecté.
-_VERTICAL_MAJORITY = 0.5
-
-
-def _mostly_vertical(boxes: list[OcrBox]) -> bool:
-    mots = [b for b in boxes if len(b.text.strip()) >= 3]
-    if not mots:
-        return False
-    debout = sum(1 for b in mots if (b.rect[3] - b.rect[1]) > (b.rect[2] - b.rect[0]))
-    return debout / len(mots) > _VERTICAL_MAJORITY
-
-
-def _unrotate(box: OcrBox, angle: int, size: tuple[int, int]) -> OcrBox:
-    """Ramène une boîte lue dans l'image tournée de `angle` (sens
-    trigonométrique, `Image.rotate(expand=True)`) dans l'image d'origine."""
-    w, h = size
-    x0, y0, x1, y1 = box.rect
-    if angle == 90:      # (x, y) d'origine → (y, w - x)
-        pts = [(w - y, x) for x, y in ((x0, y0), (x1, y1))]
-    else:                # 270 : (x, y) d'origine → (h - y, x)
-        pts = [(y, h - x) for x, y in ((x0, y0), (x1, y1))]
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    return OcrBox(box.text, (min(xs), min(ys), max(xs), max(ys)), box.confidence)
-
-
-def _score(boxes: list[OcrBox]) -> float:
-    return sum(b.confidence * len(b.text.strip()) for b in boxes)
-
-
-def _read_zone(ocr, image: Image.Image) -> tuple[list[OcrBox], int]:
-    """Lit l'image ; si son texte est couché (image tournée dans la page, ou
-    scan paysage rangé de travers), la relit redressée dans les deux sens et
-    garde la lecture la plus nourrie. Renvoie les boîtes dans le repère de
-    lecture (image redressée) et l'angle appliqué (0, 90 ou 270)."""
-    boxes = ocr.read(image)
-    if not _mostly_vertical(boxes):
-        return boxes, 0
-    best, best_angle, best_score = boxes, 0, _score(boxes)
-    for angle in (90, 270):
-        lues = ocr.read(image.rotate(angle, expand=True))
-        if lues and not _mostly_vertical(lues) and _score(lues) > best_score:
-            best, best_angle, best_score = lues, angle, _score(lues)
-    return best, best_angle
+# Relecture redressée d'une image couchée ou à l'envers : partagée avec
+# l'écran Image (`files/image/orientation.py`).
+_unrotate = orientation.unrotate
+_read_zone = orientation.read_upright
 
 
 def _zone_reads(page: "fitz.Page", ocr,

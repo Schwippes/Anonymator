@@ -95,3 +95,91 @@ def test_une_photo_large_est_caviardee_aux_bonnes_coordonnees(tmp_path):
     for x0, y0, x1, y1 in rects:
         zone = relu.crop((int(x0), int(y0), int(x1), int(y1)))
         assert zone.getextrema() == ((0, 0), (0, 0), (0, 0))
+
+
+def _fiche(lignes):
+    font = _police(28)
+    if font is None:
+        pytest.skip("aucune police TrueType disponible sur cette machine")
+    img = Image.new("RGB", (1000, 80 + 60 * len(lignes)), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    for i, t in enumerate(lignes):
+        d.text((40, 40 + 60 * i), t, fill=(0, 0, 0), font=font)
+    return img
+
+
+_LIGNES = ["Client : Claire Martin, gérante",
+           "Téléphone : 06 12 34 56 78",
+           "IBAN : FR76 3000 6000 0112 3456 7890 189"]
+
+
+def _caviarder(img, tmp_path, nom):
+    from datetime import datetime
+    from anonymator.core.spatial_review_session import SpatialReviewSession
+    from anonymator.files.image import image_io
+    from anonymator.files.image.ocr import RapidOcrEngine
+    from anonymator.ner import FakeNer
+    from anonymator.referential import Referential
+    src = tmp_path / nom
+    img.save(src)
+    ref = Referential.load_default()
+    pages = image_io.scan_image(src, RapidOcrEngine(),
+                                FakeNer({"Claire Martin": "PERSON"}), ref)
+    session = SpatialReviewSession(pages, ref)
+    out = image_io.anonymize_image_redact(
+        src, session.retained_rects_by_page()[0], tmp_path / "out",
+        datetime(2026, 12, 4))
+    return pages[0], Image.open(out).convert("L")
+
+
+def _mots_sensibles():
+    """(ligne, mot) dont toute l'encre doit être noircie."""
+    yield 0, "Claire"
+    yield 0, "Martin"
+    for groupe in "06 12 34 56 78".split():
+        yield 1, groupe
+    for groupe in "FR76 3000 6000 0112 3456 7890 189".split():
+        yield 2, groupe
+
+
+def test_aucune_lettre_ne_reste_au_bord_des_zones(tmp_path):
+    """Les boîtes de mots du moteur rognent le début du mot : l'initiale de
+    Claire et le premier chiffre de chaque groupe restaient lisibles. On
+    vérifie pixel à pixel que toute l'encre de chaque mot sensible est noire."""
+    import numpy as np
+    img = _fiche(_LIGNES)
+    page, sortie = _caviarder(img, tmp_path, "fiche.png")
+    assert {e.type for e in page.entities} >= {"PERSON", "PHONE", "IBAN"}
+    font = _police(28)
+    encre = np.asarray(img.convert("L")) < 160
+    out = np.asarray(sortie)
+    for ligne, mot in _mots_sensibles():
+        texte = _LIGNES[ligne]
+        debut = texte.index(mot)
+        x0 = 40 + font.getlength(texte[:debut])
+        x1 = 40 + font.getlength(texte[:debut + len(mot)])
+        y0 = 40 + 60 * ligne
+        zone = (slice(y0 - 5, y0 + 40), slice(int(x0), int(x1) + 1))
+        visibles = int((encre[zone] & (out[zone] > 100)).sum())
+        assert visibles == 0, f"{mot} : {visibles} pixels d'encre visibles"
+
+
+@pytest.mark.parametrize("angle", [90, 180, 270])
+def test_une_image_tournee_est_caviardee_au_bon_endroit(tmp_path, angle):
+    from anonymator.files.image.ocr import RapidOcrEngine
+    img = _fiche(_LIGNES).rotate(angle, expand=True)
+    page, sortie = _caviarder(img, tmp_path, f"tournee{angle}.png")
+    assert {e.type for e in page.entities} >= {"PERSON", "PHONE", "IBAN"}
+    redressee = sortie.rotate(-angle, expand=True).convert("RGB")
+    relu = " ".join(b.text for b in RapidOcrEngine().read(redressee))
+    for fragment in ("Claire", "Martin", "34 56", "3456", "7890"):
+        assert fragment not in relu, relu
+
+
+@pytest.mark.parametrize("pente", [3, 8])
+def test_une_photo_penchee_est_lue_ligne_par_ligne(tmp_path, pente):
+    img = _fiche(_LIGNES).rotate(pente, expand=True, fillcolor=(255, 255, 255))
+    page, _sortie = _caviarder(img, tmp_path, f"penchee{pente}.png")
+    valeurs = {e.type: e.value for e in page.entities}
+    assert valeurs.get("PHONE") == "06 12 34 56 78"
+    assert valeurs.get("IBAN") == "FR76 3000 6000 0112 3456 7890 189"

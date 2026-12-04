@@ -6,11 +6,20 @@ from PIL import Image
 
 from anonymator.files.image import ocr as ocr_mod
 
+_SNAP = ocr_mod._snap_to_ink     # le vrai, avant le neutralisant ci-dessous
+
 
 class _FausseSortie:
     boxes = [[[10, 4], [30, 2], [31, 12], [11, 14]]]
     txts = ("Dupont",)
     scores = (0.87,)
+
+
+@pytest.fixture(autouse=True)
+def _sans_recalage(monkeypatch):
+    """Ces tests épinglent la conversion des quadrilatères et la remise à
+    l'échelle ; le recalage sur l'encre a ses propres tests plus bas."""
+    monkeypatch.setattr(ocr_mod, "_snap_to_ink", lambda gray, rect: rect)
 
 
 class _FauxMoteur:
@@ -180,3 +189,79 @@ def test_sans_word_results_on_garde_les_lignes(monkeypatch):
     monkeypatch.setattr(ocr_mod, "_load_rapidocr", lambda: _FauxMoteur)
     boxes = ocr_mod.RapidOcrEngine().read(Image.new("RGB", (50, 20), (255,) * 3))
     assert [b.text for b in boxes] == ["Dupont"]
+
+
+# --- recalage des boîtes de mots sur l'encre ---------------------------------
+
+import numpy as np
+
+
+def _ligne(*mots):
+    """Fond blanc, un bloc noir par (x0, x1) : des « mots » de 20 px de haut."""
+    gray = np.full((40, 300), 255, dtype=np.uint8)
+    for x0, x1 in mots:
+        gray[10:30, x0:x1] = 0
+    return gray
+
+
+def test_une_boite_rognee_a_gauche_est_etendue_jusqu_au_blanc():
+    # Mot dessiné de 100 à 160, boîte rendue par le moteur à partir de 107 :
+    # la première lettre restait lisible.
+    x0, _y0, x1, _y1 = _SNAP(_ligne((100, 160)), (107, 10, 160, 30))
+    assert x0 <= 100 and x1 >= 160
+
+
+def test_le_recalage_s_arrete_au_blanc_entre_deux_mots():
+    # Mot voisin de 40 à 90, blanc de 10 px : il ne doit pas être mangé.
+    x0, *_ = _SNAP(_ligne((40, 90), (100, 160)), (107, 10, 160, 30))
+    assert 95 <= x0 <= 100
+
+
+def test_sans_blanc_visible_la_marge_est_bornee():
+    gray = np.zeros((40, 300), dtype=np.uint8)
+    gray[::2, ::2] = 255                       # fond bruité, aucun blanc franc
+    x0, y0, x1, y1 = _SNAP(gray, (100, 10, 160, 30))
+    assert 100 - 0.6 * 20 - 1 <= x0 < 100
+    assert 160 < x1 <= 160 + 0.6 * 20 + 1
+    assert y0 < 10 and y1 > 30
+
+
+def test_le_recalage_ne_retrecit_jamais():
+    rect = (90, 5, 170, 35)
+    x0, y0, x1, y1 = _SNAP(_ligne((100, 160)), rect)
+    assert x0 <= 90 and y0 <= 5 and x1 >= 170 and y1 >= 35
+
+
+def test_le_classifieur_d_orientation_est_coupe(monkeypatch):
+    """Avec lui, une ligne lue à l'envers rend un texte juste mais des boîtes
+    de mots en miroir : le caviardage tombait à côté."""
+    captured = {}
+
+    class _Moteur(_FauxMoteur):
+        def __init__(self, *a, **k):
+            captured.update(k.get("params") or {})
+
+    monkeypatch.setattr(ocr_mod, "_load_rapidocr", lambda: _Moteur)
+    ocr_mod.RapidOcrEngine()
+    assert captured["Global.use_cls"] is False
+
+
+def test_une_ligne_debout_garde_sa_boite_entiere():
+    """Le moteur tourne une ligne debout pour la lire : ses boîtes de mots
+    sont alors placées comme si elle était couchée."""
+    ligne = [[10, 10], [30, 10], [30, 200], [10, 200]]
+    mots = (("Claire", 0.9, [[10, 10], [60, 10], [60, 30], [10, 30]]),
+            ("Martin", 0.9, [[70, 10], [120, 10], [120, 30], [70, 30]]))
+    boxes = ocr_mod._split_into_words([(ligne, "Claire Martin", 0.9)], [mots])
+    assert [b.text for b in boxes] == ["Claire Martin"]
+    assert boxes[0].rect == (10.0, 10.0, 30.0, 200.0)
+
+
+def test_les_mots_portent_le_numero_de_leur_ligne():
+    l0 = [[0, 0], [100, 0], [100, 20], [0, 20]]
+    l1 = [[0, 30], [100, 30], [100, 50], [0, 50]]
+    mots0 = (("a", 0.9, [[0, 0], [40, 0], [40, 20], [0, 20]]),
+             ("b", 0.9, [[50, 0], [100, 0], [100, 20], [50, 20]]))
+    boxes = ocr_mod._split_into_words([(l0, "a b", 0.9), (l1, "c", 0.9)],
+                                      [mots0, ()])
+    assert [(b.text, b.line) for b in boxes] == [("a", 0), ("b", 0), ("c", 1)]

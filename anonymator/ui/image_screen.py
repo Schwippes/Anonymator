@@ -101,6 +101,9 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
         self.btn_zone = QPushButton("  Zone manuelle")
         self.btn_zone.setObjectName("navTool")
         self.btn_zone.setCheckable(True)
+        # Pas de tracé avant l'analyse : il n'y a pas encore de session pour
+        # garder la zone, qui disparaissait sans message.
+        self.btn_zone.setEnabled(False)
         self.btn_zone.setIcon(icon("scan", "white"))
         self.btn_zone.toggled.connect(self._toggle_zone)
         self.btn_redact = QPushButton("  Caviarder et enregistrer")
@@ -180,6 +183,7 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
         self.side.hide()
         self.canvas.clear()
         self.btn_zone.setChecked(False)
+        self.btn_zone.setEnabled(False)
         self.btn_review.setEnabled(False)
         self.name_label.setText(self.path.name)
         # Aperçu immédiat, sans modèle : confirme que l'image est lisible et
@@ -218,6 +222,7 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
             self.nav.reset_btn.setEnabled(not busy)
         for b in (self.btn_open, self.btn_review, self.btn_redact):
             b.setEnabled(not busy)
+        self.btn_zone.setEnabled(not busy and self.session is not None)
         if busy:
             self._overlay.setGeometry(self.rect())
             self._overlay.raise_()
@@ -237,7 +242,14 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
 
     def _on_scanned(self, pages) -> None:
         self._set_busy(False)
+        # Une nouvelle analyse de la même image garde les zones tracées à la
+        # main : elles disparaissaient sans prévenir et l'enregistrement
+        # suivant les laissait en clair.
+        manuelles = self.session.manual_rects(0) if self.session else []
         self.session = SpatialReviewSession(pages, self.ref)
+        for rect in manuelles:
+            self.session.add_manual_rect(0, rect)
+        self.btn_zone.setEnabled(True)
         self._build_side()
         self._refresh_overlays()
         total = self.session.total_occurrences()
@@ -352,7 +364,16 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
                 "Cliquez « Analyser » avant d'enregistrer : la revue des zones "
                 "est obligatoire.")
             return
-        out = self.run_redact()
+        try:
+            out = self.run_redact()
+        except (OSError, image_io.UnsupportedImageFormat,
+                image_io.CorruptImageError) as exc:
+            QMessageBox.warning(
+                self, "Enregistrement impossible",
+                f"L'image caviardée n'a pas pu être enregistrée :\n{exc}\n\n"
+                "Vérifiez que l'image d'origine est toujours là et que le "
+                "dossier de sortie est accessible en écriture.")
+            return
         self.meta_label.setText(f"Enregistré : {out}")
         QMessageBox.information(
             self, "Image caviardée",

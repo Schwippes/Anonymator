@@ -3,6 +3,8 @@
 
 Les pixels sont ÉCRASÉS dans le tampon, jamais recouverts par un calque : une
 forme dessinée par-dessus se retire, un pixel noirci ne se retrouve pas."""
+import math
+
 from PIL import Image, ImageDraw
 
 Rect = tuple[float, float, float, float]
@@ -19,10 +21,12 @@ def redact_image(img: Image.Image, rects: list[Rect]) -> Image.Image:
     draw = ImageDraw.Draw(out)
     width, height = out.size
     for x0, y0, x1, y1 in rects:
-        left = max(0, int(min(x0, x1)))
-        top = max(0, int(min(y0, y1)))
-        right = min(width, int(round(max(x0, x1))))
-        bottom = min(height, int(round(max(y0, y1))))
+        # Arrondi vers l'extérieur : un pixel de trop est sûr, un pixel rogné
+        # laisse un bord de lettre.
+        left = max(0, math.floor(min(x0, x1)))
+        top = max(0, math.floor(min(y0, y1)))
+        right = min(width, math.ceil(max(x0, x1)))
+        bottom = min(height, math.ceil(max(y0, y1)))
         if right > left and bottom > top:
             draw.rectangle([left, top, right - 1, bottom - 1], fill=FILL)
     return out

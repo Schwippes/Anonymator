@@ -271,3 +271,34 @@ def test_forced_column_keeps_header_masked(ref, ner):
     session.set_column_override(1, MASK, "PERSON")
     assert session.masked_document().rows[0][1] == "[PERSONNE]"
     assert session.masked_document().rows[1][1] == "[PERSONNE]"
+
+
+def test_xlsx_chart_cache_is_masked(tmp_path, ref, ner):
+    """Excel recopie le texte des catégories dans le cache du graphique
+    (<c:strCache>) : openpyxl le conserve, il sortait en clair."""
+    from openpyxl.chart import BarChart, Reference
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in (["Commentaire", "Montant"], [MAIL, 1], ["autre", 2]):
+        ws.append(row)
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=2, min_row=1, max_row=3),
+                   titles_from_data=True)
+    chart.set_categories(Reference(ws, min_col=1, min_row=2, max_row=3))
+    ws.add_chart(chart, "D2")
+    wb.save(tmp_path / "f.xlsx")
+    # Cache tel qu'Excel l'écrit, absent d'un fichier produit par openpyxl.
+    names, data = xml_parts._read_zip(tmp_path / "f.xlsx")
+    xml = data["xl/charts/chart1.xml"].decode()
+    for prefix in ("c:", ""):
+        xml = xml.replace(
+            f"</{prefix}f></{prefix}strRef>",
+            f"</{prefix}f><{prefix}strCache><{prefix}ptCount val=\"2\"/>"
+            f"<{prefix}pt idx=\"0\"><{prefix}v>{MAIL}</{prefix}v></{prefix}pt>"
+            f"</{prefix}strCache></{prefix}strRef>", 1)
+    assert MAIL in xml
+    data["xl/charts/chart1.xml"] = xml.encode()
+    xml_parts._write_zip(tmp_path / "f.xlsx", names, data)
+    result = anonymize_file(tmp_path / "f.xlsx", ner, ref, tmp_path, WHEN)
+    assert _leaks(result.output_path, MAIL) == []
+    openpyxl.load_workbook(result.output_path)

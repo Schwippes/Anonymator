@@ -65,6 +65,7 @@ COVERAGE_XLSX = {
         "Noms définis",
         "Textes entre guillemets d'une formule",
         "Retrait du cache des tableaux croisés dynamiques",
+        "Graphiques : libellés et titres en cache",
         "Purge des métadonnées (auteur, titre, propriétés personnalisées…)",
     ],
     "non_traite": [

@@ -362,6 +362,7 @@ def save_workbook(workbook, ner, ref: Referential, report: AuditReport,
     finally:
         undo()
     from anonymator.files.ooxml import xml_parts
+    xml_parts.postprocess_charts(Path(out), ner, ref, report)
     xml_parts.postprocess_metadata(Path(out), report)
 
 

@@ -5,7 +5,7 @@ Page « Nouveautés » de l'écran À propos, pour l'utilisateur final.
 
 Règles d'écriture :
 - une entrée par version diffusée, la plus récente en haut ;
-- trois à six puces d'une phrase, sans jargon (pas de nom de module, de PR,
+- trois à sept puces d'une phrase, sans jargon (pas de nom de module, de PR,
   de bibliothèque ni de format interne), sans nommer l'édition ;
 - le détail technique reste dans docs/RELEASE.md.
 
@@ -16,6 +16,8 @@ L'écran affiche les 5 dernières versions jusqu'à celle de l'exe.
 -->
 
 ## À venir
+
+## v0.12.0 — 2026-12-04
 
 - Chaque écran a été passé en revue sous l'angle de la sécurité : de nombreux cas où une donnée pouvait rester lisible dans le fichier produit sont corrigés.
 - Word, Excel et PowerPoint : commentaires, vignettes, propriétés cachées, graphiques et noms de feuilles sont désormais nettoyés eux aussi.

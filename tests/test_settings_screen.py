@@ -69,8 +69,10 @@ def _settings(prefs=None):
     return SettingsScreen(Referential.load_default(), prefs or Preferences(),
                           on_apply=lambda: None, on_back=lambda: None)
 
-def test_model_status_absent(qtbot):
-    with patch("anonymator.ui.settings_screen.is_model_available", return_value=False):
+def test_model_status_absent(qtbot, tmp_path):
+    # Cache simulé absent : un vrai cache GLiNER sur le poste afficherait « Incomplet ».
+    with patch("anonymator.ui.settings_screen.is_model_available", return_value=False), \
+         patch("anonymator.core.model_status.model_cache_dir", return_value=tmp_path / "absent"):
         s = _settings(); qtbot.addWidget(s)
         assert "non installé" in s.model_status_label.text().lower()
         assert s.btn_model.text() == "Télécharger"

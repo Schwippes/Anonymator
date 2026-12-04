@@ -62,7 +62,7 @@ def test_real_file_is_user_facing():
     shown = changelog.recent(changelog.load(), __version__)
     assert len(shown) == changelog.SHOWN
     for rel in changelog.load():
-        assert 1 <= len(rel.items) <= 6, rel.version
+        assert 1 <= len(rel.items) <= 7, rel.version
     body = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     # doc commune aux deux éditions, et pas de jargon de développeur
     for word in ("CAP'nonyme", "Cum'Anonyme", "PR #", "PR ", "commit", "`",

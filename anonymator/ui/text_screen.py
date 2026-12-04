@@ -23,6 +23,7 @@ from anonymator.ui.theme import color
 from anonymator.ui.worker_owner import WorkerOwnerMixin
 from anonymator.pseudonyms import PseudonymTagger
 from anonymator.ui.components.pseudo_switch import PseudoSwitch
+from anonymator.ui.qt_text import qt_positions
 
 TEXT_SOURCE = "Texte"
 
@@ -30,7 +31,8 @@ TEXT_SOURCE = "Texte"
 class TextScreen(QWidget, WorkerOwnerMixin):
     def __init__(self, ref, loader, prefs, on_back, on_request_model=None,
                  on_reset=None, table=None, on_reply=None,
-                 on_table_changed=None, on_prefs_changed=None):
+                 on_table_changed=None, on_prefs_changed=None,
+                 on_new_document=None):
         super().__init__()
         self.ref, self.loader, self.prefs = ref, loader, prefs
         self.on_request_model = on_request_model
@@ -39,6 +41,8 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self.table = table
         self.on_table_changed = on_table_changed
         self.on_prefs_changed = on_prefs_changed
+        # Vide la table par la fenêtre (la page Réponse est vidée avec elle).
+        self.on_new_document = on_new_document
         self.session: ReviewSession | None = None
         self._worker: TextAnalyzeWorker | None = None
         self._degraded = False
@@ -140,7 +144,12 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def _on_analyzed(self, text, ents):
         self.session = ReviewSession(text, ents)
         self.banner.setVisible(self._degraded)
-        self._bind_table()
+        # le résultat précédent appartient à l'ancien texte : on ne le laisse
+        # pas sous « Copier »
+        self.output.clear(); self.output.setExtraSelections([])
+        # « Analyser » ouvre un nouveau document : la table d'un autre écran
+        # est remplacée, comme quand on charge un fichier
+        self._bind_table(take=True)
         self._refresh_entities(); self._highlight(); self._refresh_stats()
         self._set_busy(False)
 
@@ -180,15 +189,38 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         return (self.table is not None and self.pseudo_toggle is not None
                 and self.pseudo_toggle.isChecked())
 
-    def _bind_table(self):
+    def _owns_table(self) -> bool:
+        """La table partagée contient bien les entités de ce texte."""
+        return self.table is not None and self.table.source == TEXT_SOURCE
+
+    def _table_ready(self) -> bool:
+        return self.pseudonyms_on() and self.session is not None and self._owns_table()
+
+    def _confirm_take_table(self) -> bool:
+        n = len(self.table.entries())
+        r = QMessageBox.question(
+            self, "Pseudonymes numérotés",
+            f"La table des {n} pseudonymes du document « {self.table.source or 'précédent'} » "
+            "sera remplacée par celle de ce texte : une réponse de l'IA portant sur "
+            "ce document ne pourra plus être retraduite.\n\nContinuer ?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return r == QMessageBox.Yes
+
+    def _bind_table(self, take: bool = False) -> bool:
         """Range les entités de l'analyse dans la table. Relancer « Analyser »
         sur l'écran Texte garde la table (les numéros restent) ; venir d'un
-        autre document la vide d'abord."""
+        autre document la vide d'abord : sans demander après « Analyser »
+        (`take`), avec confirmation sinon. Faux si la table n'est pas prise."""
         self.tag_warning.hide()
         if not self.pseudonyms_on() or self.session is None:
-            return
-        if self.table.source != TEXT_SOURCE:
-            self.table.clear()
+            return False
+        if not self._owns_table():
+            if not (take or self.table.is_empty() or self._confirm_take_table()):
+                return False
+            if self.on_new_document is not None:
+                self.on_new_document()
+            else:
+                self.table.clear()
         self.table.bind(sorted(self.session.entities(), key=lambda e: e.start))
         self.table.source = TEXT_SOURCE
         found = self.table.find_tags(self.session.text)
@@ -199,6 +231,14 @@ class TextScreen(QWidget, WorkerOwnerMixin):
                 + ") : la remise des vrais noms pourrait les confondre.")
             self.tag_warning.show()
         self._notify_table()
+        return True
+
+    def table_moved(self):
+        """La table a été vidée ou reprise par un autre écran : la liste des
+        pseudonymes affichée ici n'est plus valable."""
+        if self.session is not None and not self._owns_table():
+            self.tag_warning.hide()
+            self._refresh_entities(); self._refresh_stats()
 
     def _notify_table(self):
         if self.on_table_changed is not None:
@@ -209,7 +249,12 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         if self.on_prefs_changed is not None:
             self.on_prefs_changed()
         if on:
-            self._bind_table()
+            if not self._owns_table() and not self.table.is_empty():
+                # table d'un autre document : on ne l'écrase pas sans accord
+                if not self._bind_table():
+                    self.output.clear(); self.output.setExtraSelections([])
+            else:
+                self._bind_table()
         else:
             self.tag_warning.hide()
         self._refresh_entities(); self._refresh_stats()
@@ -217,7 +262,7 @@ class TextScreen(QWidget, WorkerOwnerMixin):
             self.apply()
 
     def _tagger(self):
-        return PseudonymTagger(self.table) if self.pseudonyms_on() else None
+        return PseudonymTagger(self.table) if self._table_ready() else None
 
     def _entry_rows(self):
         """[(entrée, indices des entités de la session)] dans l'ordre des numéros."""
@@ -226,7 +271,8 @@ class TextScreen(QWidget, WorkerOwnerMixin):
             entry = self.table.entry_for(e)
             if entry is not None:
                 groups.setdefault(id(entry), (entry, []))[1].append(i)
-        return sorted(groups.values(), key=lambda g: (g[0].type, g[0].number or 0))
+        order = {id(e): i for i, e in enumerate(self.table.entries())}
+        return sorted(groups.values(), key=lambda g: order.get(id(g[0]), len(order)))
 
     def _refresh_table_rows(self):
         ents = self.session.entities()
@@ -238,7 +284,7 @@ class TextScreen(QWidget, WorkerOwnerMixin):
                                   "QLabel { border: none; background: transparent; }")
             box = QVBoxLayout(row); box.setContentsMargins(4, 3, 4, 3); box.setSpacing(2)
             h = QHBoxLayout(); h.setContentsMargins(0, 0, 0, 0)
-            tag = QLabel(self.table.tag(ents[idxs[0]]))
+            tag = QLabel(self.table.tag_of(entry))
             tag.setStyleSheet(f"font-family: Consolas, monospace; font-weight: 700; "
                               f"color: {color_for(entry.type)};")
             h.addWidget(tag)
@@ -257,6 +303,13 @@ class TextScreen(QWidget, WorkerOwnerMixin):
             tog.toggled.connect(lambda on, ii=tuple(idxs): self._on_entry_toggle(ii, on))
             h.addWidget(tog)
             box.addLayout(h)
+            if any(not ents[i].confirmed and not self.session.is_entity_enabled(i)
+                   for i in idxs):
+                note = QLabel("⚠ format valide mais clé mathématiquement fausse : "
+                              "non masqué tant que vous ne cochez pas")
+                note.setWordWrap(True)
+                note.setStyleSheet("color:#9a031e; font-style:italic; font-size:11px;")
+                box.addWidget(note)
             if entry.ambiguous:
                 names = " ou ".join(c.canonical for c in entry.candidates)
                 warn = QLabel(f"À vérifier : {names} ?")
@@ -266,7 +319,7 @@ class TextScreen(QWidget, WorkerOwnerMixin):
                 combo = QComboBox()
                 combo.addItem("Même personne que…", None)
                 for c in entry.candidates:
-                    combo.addItem(f"[{self.table._labels[c.type]}_{c.number}] {c.canonical}", c)
+                    combo.addItem(f"{self.table.tag_of(c)} {c.canonical}", c)
                 combo.activated.connect(
                     lambda pos, cb=combo, src=entry: self._on_merge(src, cb.itemData(pos)))
                 act.addWidget(combo)
@@ -279,15 +332,24 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def _on_entry_toggle(self, idxs, on):
         for i in idxs:
             self.session.set_entity_enabled(i, on)
+        self._after_review_change()
+
+    def _after_review_change(self):
+        """Une case a changé : surlignage, compteurs et résultat suivent, pour
+        que « Copier » ne reprenne jamais un masquage périmé."""
         self._highlight(); self._refresh_stats()
+        if self.output.toPlainText():
+            self.apply()
 
     def _on_merge(self, src, dst):
-        if dst is None:
+        if dst is None or not self._table_ready():
             return
         self.table.merge(src, dst)
         self._after_table_edit()
 
     def _on_keep_apart(self, entry):
+        if not self._table_ready():
+            return
         self.table.keep_apart(entry)
         self._after_table_edit()
 
@@ -308,7 +370,7 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self._clear_entities()
         if self.session is None:
             return
-        if self.pseudonyms_on():
+        if self._table_ready():
             self._refresh_table_rows()
             return
         for i, e in enumerate(self.session.entities()):
@@ -335,29 +397,31 @@ class TextScreen(QWidget, WorkerOwnerMixin):
     def _on_toggle(self, idx, on):
         if self.session is not None:
             self.session.set_entity_enabled(idx, on)
-            self._highlight(); self._refresh_stats()
+            self._after_review_change()
 
     def _highlight(self):
         if self.session is None:
             return
         doc = self.input.document(); extra = []
+        pos = qt_positions(self.session.text)
         for e in self.session.retained():
-            extra.append(self._selection(doc, e, tentative=False))
+            extra.append(self._selection(doc, e, False, pos))
         # entités « non confirmées » (clé de contrôle invalide) : surlignage
         # distinct, pointillé et atténué — détectées mais non masquées.
         for e in self.session.unconfirmed():
-            extra.append(self._selection(doc, e, tentative=True))
+            extra.append(self._selection(doc, e, True, pos))
         self.input.setExtraSelections(extra)
 
-    def _selection(self, doc, e, tentative):
+    def _selection(self, doc, e, tentative, pos=lambda i: i):
         base = QColor(color_for(e.type))
         bg = QColor(base); bg.setAlpha(30 if tentative else 70)
         fmt = QTextCharFormat(); fmt.setBackground(bg)
         fmt.setUnderlineColor(base)
         fmt.setUnderlineStyle(QTextCharFormat.DotLine if tentative
                               else QTextCharFormat.SingleUnderline)
-        cur = QTextCursor(doc); cur.setPosition(e.start)
-        cur.setPosition(e.end, QTextCursor.KeepAnchor)
+        end = min(pos(e.end), doc.characterCount() - 1)
+        cur = QTextCursor(doc); cur.setPosition(min(pos(e.start), end))
+        cur.setPosition(end, QTextCursor.KeepAnchor)
         sel = QTextEdit.ExtraSelection(); sel.cursor = cur; sel.format = fmt
         return sel
 
@@ -367,8 +431,8 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         ents = self.session.entities(); retained = self.session.retained()
         self.stat_detected.set_value(len(ents))
         self.ent_card.title_label.setText(
-            "Table des pseudonymes" if self.pseudonyms_on() else "Entités détectées")
-        if self.pseudonyms_on():
+            "Table des pseudonymes" if self._table_ready() else "Entités détectées")
+        if self._table_ready():
             self.stat_categories.label_widget.setText("Pseudonymes")
             self.stat_categories.set_value(len(self._entry_rows()))
         else:
@@ -379,17 +443,26 @@ class TextScreen(QWidget, WorkerOwnerMixin):
         self.stat_risk.set_value(risk_level(retained, self.ref))
 
     def apply(self):
-        if self.session is not None:
-            self.output.setPlainText(self.session.masked_text(self.ref, self._tagger()))
-            self._highlight_tags()
+        if self.session is None:
+            return
+        if self.pseudonyms_on() and not self._owns_table():
+            # table vidée ou reprise par un autre document : on la reprend
+            # (avec accord si elle n'est pas vide) plutôt que d'y mêler ce texte
+            if not self._bind_table():
+                return
+            self._refresh_entities(); self._refresh_stats()
+        self.output.setPlainText(self.session.masked_text(self.ref, self._tagger()))
+        self._highlight_tags()
 
     def _highlight_tags(self):
         """Colore les balises numérotées du résultat, couleur de leur type."""
-        if not self.pseudonyms_on():
+        if not self._table_ready():
             self.output.setExtraSelections([])
             return
         doc = self.output.document(); extra = []
-        for start, end, code in self.table.tag_spans(self.output.toPlainText()):
+        text = self.output.toPlainText(); pos = qt_positions(text)
+        for start, end, code in self.table.tag_spans(text):
+            start, end = pos(start), pos(end)
             base = QColor(color_for(code or "")); bg = QColor(base); bg.setAlpha(45)
             fmt = QTextCharFormat(); fmt.setBackground(bg); fmt.setForeground(base)
             cur = QTextCursor(doc); cur.setPosition(start)

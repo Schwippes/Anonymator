@@ -111,6 +111,7 @@ class MainWindow(QMainWindow):
                           on_reset=lambda: self.reset_screen("text_screen"),
                           table=self.pseudonyms, on_reply=self.show_reply,
                           on_table_changed=lambda: self.table_changed("text_screen"),
+                          on_new_document=self.clear_pseudonyms,
                           on_prefs_changed=self._save_prefs)
 
     def _new_file_screen(self):
@@ -192,6 +193,8 @@ class MainWindow(QMainWindow):
                 nav.set_table_info(info)
         if hasattr(self, "reply_screen"):
             self.reply_screen.refresh()
+        if owner != "text_screen" and hasattr(self, "text_screen"):
+            self.text_screen.table_moved()
 
     def clear_pseudonyms(self) -> None:
         self.pseudonyms.clear()

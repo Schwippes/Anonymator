@@ -15,6 +15,7 @@ from anonymator.ui.components.grid import paint_grid
 from anonymator.ui.components.header import HeaderBand
 from anonymator.ui.components.nav_band import NavBand
 from anonymator.ui.icons import icon
+from anonymator.ui.qt_text import qt_positions
 from anonymator.ui.theme import color
 
 
@@ -128,6 +129,9 @@ class ReplyScreen(QWidget):
         if r.tolerated:
             parts.append(f"{len(r.tolerated)} écrite(s) autrement, reconnue(s) : "
                          + ", ".join(dict.fromkeys(r.tolerated)))
+        if r.short:
+            parts.append(f"{len(r.short)} forme(s) courte(s) de PDF remplacée(s), "
+                         "à vérifier : " + ", ".join(dict.fromkeys(r.short)))
         if r.unknown:
             parts.append(f"{len(r.unknown)} inconnue(s), laissée(s) telle(s) quelle(s) : "
                          + ", ".join(dict.fromkeys(r.unknown)))
@@ -136,7 +140,9 @@ class ReplyScreen(QWidget):
     def _highlight(self) -> None:
         """Surligne les vrais noms remis, couleur de leur type."""
         doc = self.output.document(); extra = []
+        pos = qt_positions(self.last_result.text)
         for start, end, etype in self.last_result.spans:
+            start, end = pos(start), pos(end)
             base = QColor(color_for(etype)); bg = QColor(base); bg.setAlpha(60)
             fmt = QTextCharFormat(); fmt.setBackground(bg)
             cur = QTextCursor(doc); cur.setPosition(start)

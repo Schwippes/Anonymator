@@ -157,7 +157,9 @@ def test_restore_exact_tolerated_and_unknown():
                       "Rôle de [PERSONNE_9] ? Et [PERSONNE] ?")
     assert r.replaced == 6
     assert r.tolerated == ["[Personne_2]", "[PERSONNE 1]"]
-    assert r.unknown == ["[PERSONNE_9]", "[PERSONNE]"]
+    # « [PERSONNE] » sans numéro est une étiquette générique, pas un
+    # pseudonyme perdu : ni remplacée, ni signalée comme inconnue
+    assert r.unknown == ["[PERSONNE_9]"]
 
 
 def test_restore_accepts_unbracketed_form():
@@ -194,8 +196,38 @@ def test_restore_uses_merged_entry():
     t, ents = _table()
     t.merge(t.entry_for(ents[4]), t.entry_for(ents[0]))
     r = t.restore("[PERSONNE_3] et [PERSONNE_1]")
-    assert r.text == "[PERSONNE_3] et Claire Martin"
-    assert r.unknown == ["[PERSONNE_3]"]
+    # l'ancien numéro reste traduisible : la réponse a pu être écrite avant
+    # la fusion
+    assert r.text == "Claire Martin et Claire Martin"
+    assert r.unknown == []
+
+
+def test_restore_alias_follows_successive_merges():
+    t, ents = _table()
+    martin = t.entry_for(ents[4])           # [PERSONNE_3]
+    julie = t.entry_for(ents[7])            # [PERSONNE_4]
+    t.merge(martin, julie)
+    t.merge(julie, t.entry_for(ents[0]))    # puis tout dans Claire Martin
+    r = t.restore("[PERSONNE_3] / [PERSONNE_4]")
+    assert r.text == "Claire Martin / Claire Martin"
+
+
+def test_restore_ignores_ordinary_words_and_urls():
+    t, _ = _table()
+    for reply in ("la personne 1 sur 3", "Personne_1 a écrit", "voir www.org2.fr",
+                  "voir www.PERSONNE_2.fr", "mail personne_1@x.fr", "réf ORG-1"):
+        r = t.restore(reply)
+        assert r.text == reply, reply
+        assert r.replaced == 0
+
+
+def test_short_form_is_case_sensitive_and_flagged():
+    t, ents = _table()
+    phone = ents[8]
+    assert t.short_tag(phone) == "T1"
+    r = t.restore("Un appartement t1, rappeler T1.")
+    assert r.text == "Un appartement t1, rappeler 06 12 34 56 78."
+    assert r.short == ["T1"] and r.unknown == []
 
 
 def test_find_existing_tags_in_source_text():

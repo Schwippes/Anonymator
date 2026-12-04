@@ -49,6 +49,9 @@ class RestoreResult:
     unknown: list[str] = field(default_factory=list)
     # (début, fin, type) de chaque vrai nom remis, dans `text`
     spans: list[tuple[int, int, str]] = field(default_factory=list)
+    # formes courtes de PDF (« P1 », « T2 ») remplacées : elles peuvent
+    # ressembler à un mot ordinaire (« appartement T2 »), donc à vérifier
+    short: list[str] = field(default_factory=list)
 
 
 def _key(etype: str, value: str) -> str:
@@ -82,6 +85,9 @@ class PseudonymTable:
         self._by_key: dict[tuple[str, str], Entry] = {}
         self._next: dict[str, int] = {}
         self._short_emitted: dict[str, Entry] = {}
+        # (type, numéro) d'une entrée fusionnée → entrée qui l'a absorbée :
+        # une réponse d'IA qui emploie encore l'ancien numéro reste traduisible
+        self._aliases: dict[tuple[str, int], Entry] = {}
         self.source: str | None = None
 
     def is_empty(self) -> bool:
@@ -182,6 +188,11 @@ class PseudonymTable:
         for s, entry in list(self._short_emitted.items()):
             if entry is src:
                 self._short_emitted[s] = dst
+        for k, entry in list(self._aliases.items()):
+            if entry is src:
+                self._aliases[k] = dst
+        if src.number is not None:
+            self._aliases[(src.type, src.number)] = dst
         self._entries.remove(src)
 
     def keep_apart(self, entry: Entry) -> None:
@@ -197,8 +208,11 @@ class PseudonymTable:
         return entry
 
     def tag(self, e: Entity) -> str:
-        entry = self._entry(e)
-        return f"[{self._labels[e.type]}_{entry.number}]"
+        return self.tag_of(self._entry(e))
+
+    def tag_of(self, entry: Entry) -> str:
+        """Balise d'une entrée de la table (« [PERSONNE_1] ».)"""
+        return f"[{self._labels[entry.type]}_{entry.number}]"
 
     def short_tag(self, e: Entity) -> str:
         """Forme courte (« P3 ») pour une zone de PDF trop étroite. Elle n'est
@@ -226,10 +240,12 @@ class PseudonymTable:
     def _build_tag_regex(self) -> re.Pattern:
         by_len = sorted(self._labels.values(), key=len, reverse=True)
         alts = "|".join(re.escape(l).replace(r"\-", r"[-_ ]") for l in by_len)
+        # Entre crochets : tolérant (casse, espaces). Sans crochets : seulement
+        # la forme exacte en capitales avec « _ » (« PERSONNE_2 ») ; sinon
+        # « la personne 1 » ou « www.org2.fr » recevraient un vrai nom.
         return re.compile(
-            rf"\[\s*(?P<bl>{alts})\s*(?:[_\s\-]*(?P<bn>\d+))?\s*\]"
-            rf"|\b(?P<ul>{alts})[_\s\-]*(?P<un>\d+)\b",
-            re.IGNORECASE)
+            rf"(?i:\[\s*(?P<bl>{alts})\s*(?:[_\s\-]*(?P<bn>\d+))?\s*\])"
+            rf"|(?<![\w.\-/@])(?P<ul>{alts})_(?P<un>\d+)(?![\w\-/@]|\.\w)")
 
     def _code_for_label(self, label: str) -> str | None:
         wanted = re.sub(r"[-_ ]", "-", label).upper()
@@ -254,26 +270,28 @@ class PseudonymTable:
 
     def restore(self, text: str) -> RestoreResult:
         result = RestoreResult(text)
-        numbered = {(e.type, e.number): e for e in self._entries}
+        numbered = dict(self._aliases)
+        numbered.update({(e.type, e.number): e for e in self._entries})
         shorts = sorted(self._short_emitted, key=len, reverse=True)
         pattern = self._tag_re
         if shorts:
+            # casse exacte : seules les formes réellement produites
             pattern = re.compile(
-                self._tag_re.pattern + r"|\b(?P<sh>"
-                + "|".join(re.escape(s) for s in shorts) + r")\b",
-                re.IGNORECASE)
+                self._tag_re.pattern + r"|(?<![\w\-/@.])(?P<sh>"
+                + "|".join(re.escape(s) for s in shorts) + r")(?![\w\-/@]|\.\w)")
 
         def resolve(m: re.Match) -> Entry | None:
             raw = m.group(0)
             if m.groupdict().get("sh"):
-                entry = self._short_emitted.get(raw)    # casse différente : inconnue
-                if entry is None:
-                    result.unknown.append(raw)
+                entry = self._short_emitted[raw]
+                result.short.append(raw)
                 return entry
             label = m.group("bl") or m.group("ul")
             number = m.group("bn") or m.group("un")
+            if not number:
+                return None     # « [PERSONNE] » : étiquette générique, pas un pseudonyme
             code = self._code_for_label(label)
-            entry = numbered.get((code, int(number))) if number else None
+            entry = numbered.get((code, int(number)))
             if entry is None:
                 result.unknown.append(raw)
             elif raw != f"[{self._labels[code]}_{number}]":

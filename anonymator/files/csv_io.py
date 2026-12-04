@@ -3,7 +3,7 @@ import io
 from dataclasses import dataclass
 from pathlib import Path
 
-from anonymator.files.encoding import detect_encoding
+from anonymator.files.encoding import decode_text
 
 _PRIMARY = [";", "|", "\t"]
 _FALLBACK = [","]
@@ -107,9 +107,7 @@ def looks_tabular(sample: str, min_fields: int = 3) -> bool:
 
 
 def read_csv(path: Path) -> CsvDocument:
-    data = path.read_bytes()
-    encoding = detect_encoding(data)
-    text = data.decode(encoding)
+    text, encoding = decode_text(path.read_bytes())
     line_terminator = "\r\n" if "\r\n" in text else "\n"
     sample = text[:4096]
     delimiter = sniff_delimiter(sample)

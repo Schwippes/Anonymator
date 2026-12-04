@@ -101,7 +101,14 @@ class TabularReviewSession(ReviewSessionBase):
         if mode == CLEAR:
             return []
         if mode == MASK:
-            return self._kept(self._forced.get(col, {}).get(cell_key, []))
+            forced = self._forced.get(col, {})
+            if cell_key in forced:
+                return self._kept(forced[cell_key])
+            # Hors des lignes de données (l'intitulé) : le forçage n'a rien
+            # fabriqué, la détection automatique reste due. Sans ce repli,
+            # « Tout anonymiser » remettait en clair un intitulé nominatif
+            # que le mode Auto masquait.
+            return self._kept(self._cells.get(cell_key, []))
         if not self._columns_enabled.get(col, False):
             return []
         if cell_key in self._cells_excluded:

@@ -12,6 +12,7 @@ from anonymator.ui.theme import color
 from anonymator.files.anonymize_file import (anonymize_file, UnsupportedFormat, FileResult,
                                              is_tabular)
 from anonymator.files import csv_io
+from anonymator.files.encoding import UnreadableText
 from anonymator.output_naming import anonymized_path
 from anonymator.files.anonymize_file import csv_column_plans
 from anonymator.files.columns import classify_columns
@@ -273,7 +274,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             suffix in (".csv", ".txt", ".xlsx", ".docx", ".pptx"))
         try:
             tabular = is_tabular(self.path)
-        except (OSError, UnicodeDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, UnreadableText) as exc:
             self._reject_file("Fichier illisible", str(exc))
             return
         if tabular:
@@ -286,7 +287,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             # de faire.
             try:
                 self.doc = csv_io.read_csv(self.path)
-            except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            except (OSError, UnicodeDecodeError, UnreadableText, csv.Error) as exc:
                 self._reject_file("Fichier illisible", str(exc))
                 return
             self.header_switch.blockSignals(True)     # reflet, pas une action
@@ -582,6 +583,10 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         self.btn_review.setEnabled(not busy)
         self.btn_run.setEnabled(not busy)
         self.btn_open.setEnabled(not busy)
+        # L'hypothèse d'en-tête et la feuille affichée pilotent le scan en
+        # cours : les changer pendant l'analyse désaccordait grille et scan.
+        self.header_switch.setEnabled(not busy)
+        self.sheet_box.setEnabled(not busy)
         if busy:
             self._overlay.setGeometry(self.rect())
             self._overlay.raise_(); self._overlay.show()

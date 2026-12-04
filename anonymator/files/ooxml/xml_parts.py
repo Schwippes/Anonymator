@@ -204,15 +204,150 @@ def _xml_text_units(root, location: str) -> list[TextUnit]:
             if isinstance(el.tag, str) and (el.text or "").strip()]
 
 
+# --- textes alternatifs, graphiques, commentaires PowerPoint ---------------
+
+_ALT_ELEMENTS = ("docPr", "cNvPr")     # wp:docPr (Word), p:cNvPr / a:cNvPr
+_ALT_ATTRS = ("descr", "title")
+
+
+def _local(tag) -> str:
+    return tag.split("}")[-1] if isinstance(tag, str) else ""
+
+
+def _alt_text_units(root) -> list[TextUnit]:
+    """Texte alternatif des images et formes (« Photo de Claire Martin »).
+
+    Il ne s'affiche pas sur la page, mais le lecteur d'écran le lit et Word le
+    montre au survol : il sortait en clair."""
+    units = []
+    for el in root.iter():
+        if _local(el.tag) not in _ALT_ELEMENTS:
+            continue
+        for attr in _ALT_ATTRS:
+            if (el.get(attr) or "").strip():
+                units.append(TextUnit([AttrRun(el, attr)], "Texte alternatif"))
+    return units
+
+
+_C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+
+def _chart_units(root) -> list[TextUnit]:
+    """Libellés d'un graphique : titres (<a:t>) et valeurs texte en cache
+    (<c:strCache>, noms de catégories et de séries). Les caches numériques
+    restent : ce sont des mesures."""
+    units = []
+    for cache in root.iter(f"{{{_C}}}strCache"):
+        for v in cache.iter(f"{{{_C}}}v"):
+            if (v.text or "").strip():
+                units.append(TextUnit([NodeRun(v)], "Graphique"))
+    for p in root.iter(f"{{{_A}}}p"):
+        runs = [XmlRun(r, (f"{{{_A}}}t",)) for r in p.iter(f"{{{_A}}}r")]
+        if runs:
+            units.append(TextUnit(runs, "Graphique / Titre"))
+    return units
+
+
+def _is_chart(name: str) -> bool:
+    return "/charts/" in name and "/_rels/" not in name and name.endswith(".xml")
+
+
+_PACKAGE_REL = ("http://schemas.openxmlformats.org/officeDocument/2006/"
+                "relationships/package")
+
+
+def _drop_chart_workbooks(names: list[str], data: dict[str, bytes],
+                          report: AuditReport) -> list[str]:
+    """Retire le classeur incorporé de chaque graphique.
+
+    C'est une copie complète des données source (noms en clair compris),
+    recopiée octet pour octet. Le graphique reste affiché depuis son cache,
+    masqué ci-dessus ; seule la commande « Modifier les données » est perdue."""
+    dropped: set[str] = set()
+    for rels_name in [n for n in names
+                      if "/charts/_rels/" in n and n.endswith(".rels")]:
+        rels = _parse(data[rels_name])
+        chart_name = rels_name.replace("_rels/", "")[:-len(".rels")]
+        removed_ids = []
+        for rel in list(rels):
+            if rel.get("Type") != _PACKAGE_REL:
+                continue
+            target = rel.get("Target") or ""
+            base = chart_name.rsplit("/", 1)[0]
+            parts = (base + "/" + target).split("/")
+            norm: list[str] = []
+            for part in parts:
+                if part == "..":
+                    if norm:
+                        norm.pop()
+                elif part and part != ".":
+                    norm.append(part)
+            dropped.add("/".join(norm))
+            removed_ids.append(rel.get("Id"))
+            rels.remove(rel)
+        if not removed_ids:
+            continue
+        data[rels_name] = _serialize(rels)
+        if chart_name in data:
+            chart = _parse(data[chart_name])
+            for ext in chart.findall(f"{{{_C}}}externalData"):
+                chart.remove(ext)
+            data[chart_name] = _serialize(chart)
+        report.add("META", chart_name.rsplit("/", 1)[-1], "",
+                   "Données du graphique retirées")
+    _drop_content_types(data, dropped)
+    return [n for n in names if n not in dropped]
+
+
+def _drop_content_types(data: dict[str, bytes], dropped: set[str]) -> None:
+    """Retire les déclarations `<Override>` des parties supprimées : un type de
+    contenu orphelin fait proposer une réparation à Office."""
+    if not dropped or "[Content_Types].xml" not in data:
+        return
+    root = _parse(data["[Content_Types].xml"])
+    for el in list(root):
+        if (el.get("PartName") or "").lstrip("/") in dropped:
+            root.remove(el)
+    data["[Content_Types].xml"] = _serialize(root)
+
+
+def _drop_thumbnail(names: list[str], data: dict[str, bytes],
+                    report: AuditReport) -> list[str]:
+    """Retire la vignette d'aperçu (`docProps/thumbnail.*`).
+
+    PowerPoint y enregistre une image de la première diapositive, Word et Excel
+    celle de la première page quand l'aperçu est activé : titre, nom du client,
+    photo, tout y est, en clair, puisque c'est une image."""
+    thumbs = [n for n in names if n.startswith("docProps/thumbnail")]
+    if not thumbs:
+        return names
+    if "_rels/.rels" in data:
+        rels = _parse(data["_rels/.rels"])
+        for rel in list(rels):
+            if (rel.get("Target") or "").lstrip("/") in thumbs:
+                rels.remove(rel)
+        data["_rels/.rels"] = _serialize(rels)
+    _drop_content_types(data, set(thumbs))
+    report.add("META", "vignette d'aperçu", "", "Métadonnées / Vignette")
+    return [n for n in names if n not in thumbs]
+
+
 # --- auteurs ------------------------------------------------------------
 
 # Attributs d'identité, reconnus par nom local quel que soit l'espace de noms :
 # w:author sur <w:ins>/<w:del>/<w:comment>, w15:author sur <w15:person>
 # (word/people.xml), a:author sur un commentaire PowerPoint.
-_AUTHOR_LOCALS = ("author", "initials")
+_AUTHOR_LOCALS = ("author", "initials", "userId")
+
+# Listes d'auteurs de commentaires PowerPoint : l'identité y est l'attribut
+# `name` (<p:cmAuthor name=…>, <p188:author name=… userId=…>). `name` désigne
+# ailleurs une forme ou un style : on ne le vide que dans ces parties.
+_AUTHOR_LIST_PARTS = ("ppt/commentAuthors.xml", "ppt/authors.xml")
 
 
-def _purge_authors(root, report: AuditReport) -> bool:
+def _purge_authors(root, report: AuditReport,
+                   locals_=_AUTHOR_LOCALS) -> bool:
     """Neutralise les attributs d'auteur. Renvoie True si quelque chose a changé.
 
     La purge des métadonnées ne voit pas ces attributs : elle traite
@@ -224,7 +359,7 @@ def _purge_authors(root, report: AuditReport) -> bool:
         if not isinstance(el.tag, str):
             continue
         for name, value in list(el.attrib.items()):
-            if name.split("}")[-1] not in _AUTHOR_LOCALS:
+            if name.split("}")[-1] not in locals_:
                 continue
             if not (value or "").strip():
                 continue
@@ -250,7 +385,8 @@ def _write_zip(path: Path, names: list[str], data: dict[str, bytes]) -> None:
 
 def _purge_metadata(data: dict[str, bytes], report: AuditReport) -> None:
     for name, purge in (("docProps/core.xml", metadata.purge_core_xml),
-                        ("docProps/app.xml", metadata.purge_app_xml)):
+                        ("docProps/app.xml", metadata.purge_app_xml),
+                        ("docProps/custom.xml", metadata.purge_custom_xml)):
         if name in data:
             new_bytes, purged = purge(data[name])
             if purged:
@@ -267,14 +403,26 @@ def _units_for_part(name: str, root) -> list[TextUnit]:
         return _xml_text_units(root, "Données XML liées")
     if name == "word/comments.xml":
         return _comment_units(root)
+    if _is_chart(name):
+        return _chart_units(root)
+    if name.startswith("ppt/comments/"):
+        # Commentaires PowerPoint (<p:text> des anciens, <a:t> des modernes).
+        return _xml_text_units(root, "Commentaire")
     if name == "word/footnotes.xml":
         return _footnote_units(root, "Note")
     if name == "word/endnotes.xml":
         return _footnote_units(root, "Note de fin")
+    if name == "word/glossary/document.xml":
+        # Blocs de construction (QuickParts) : jamais vus par docx_io.
+        return (_word_units_from_container(root, "Bloc de construction")
+                + field_units(root) + _alt_text_units(root))
     if name.startswith("word/") and name.endswith(".xml"):
         # document.xml, header*.xml, footer*.xml : le texte visible est déjà
-        # traité en amont par docx_io, mais pas les instructions de champ.
-        return field_units(root)
+        # traité en amont par docx_io, mais pas les instructions de champ ni
+        # les textes alternatifs.
+        return field_units(root) + _alt_text_units(root)
+    if name.startswith("ppt/") and name.endswith(".xml"):
+        return _alt_text_units(root)
     return []
 
 
@@ -300,10 +448,14 @@ def _postprocess(path: Path, ner, ref, report: AuditReport) -> AuditReport:
             if retained:
                 scan.apply_units(units, retained, ref, report)
                 changed = True
-        if _purge_authors(root, report):
+        locals_ = (_AUTHOR_LOCALS + ("name",) if name in _AUTHOR_LIST_PARTS
+                   else _AUTHOR_LOCALS)
+        if _purge_authors(root, report, locals_):
             changed = True
         if changed:
             data[name] = _serialize(root)
+    names = _drop_chart_workbooks(names, data, report)
+    names = _drop_thumbnail(names, data, report)
     _purge_metadata(data, report)
     _write_zip(path, names, data)
     return report
@@ -322,9 +474,11 @@ def postprocess_pptx(path: Path, ner, ref, report: AuditReport) -> AuditReport:
 
 
 def postprocess_metadata(path: Path, report: AuditReport) -> AuditReport:
-    """Purge des métadonnées seules. Conservé pour les appels qui n'ont ni
-    détecteur ni référentiel sous la main."""
+    """Purge des métadonnées seules (propriétés, propriétés personnalisées,
+    vignette). Sert au classeur, qu'openpyxl a déjà réécrit, et aux appels qui
+    n'ont ni détecteur ni référentiel sous la main."""
     names, data = _read_zip(path)
+    names = _drop_thumbnail(names, data, report)
     _purge_metadata(data, report)
     _write_zip(path, names, data)
     return report

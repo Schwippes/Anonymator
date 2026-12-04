@@ -212,6 +212,35 @@ def test_busy_overlay_toggles(qtbot):
     assert s._overlay.isVisible() is False
 
 
+def test_header_switch_and_sheet_box_locked_while_busy(qtbot):
+    """L'hypothèse d'en-tête et la feuille pilotent le scan en cours : les
+    changer pendant l'analyse désaccordait la grille et le résultat."""
+    s = _screen(); qtbot.addWidget(s)
+    s._set_busy(True)
+    assert not s.header_switch.isEnabled() and not s.sheet_box.isEnabled()
+    s._set_busy(False)
+    assert s.header_switch.isEnabled() and s.sheet_box.isEnabled()
+
+
+def test_utf16_file_is_previewed_in_clear_columns(qtbot, tmp_path):
+    s = _screen(); qtbot.addWidget(s)
+    src = tmp_path / "export.txt"
+    src.write_bytes("Nom\tMail\tMontant\nClaire Martin\tc@ex.fr\t1\n"
+                    "Paul\tp@ex.fr\t2\n".encode("utf-16"))
+    s.load_path(str(src))
+    assert s.doc is not None and s.doc.rows[1][1] == "c@ex.fr"
+
+
+def test_binary_file_is_refused(qtbot, tmp_path):
+    s = _screen(); qtbot.addWidget(s)
+    src = tmp_path / "f.csv"
+    src.write_bytes(b"PK\x03\x04\x00\x00binaire\x00")
+    with patch.object(QMessageBox, "warning") as warn:
+        s.load_path(str(src))
+    warn.assert_called_once()
+    assert s.path is None
+
+
 def test_file_degraded_banner_when_model_absent(qtbot, tmp_path):
     src = tmp_path / "f.csv"
     src.write_bytes("Nom;IBAN\nClaire Martin;FR7630006000011234567890189\n".encode("cp1252"))

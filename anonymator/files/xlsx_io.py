@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -239,6 +240,131 @@ def postprocess_workbook(workbook, ner, ref: Referential,
     return report
 
 
+# Caractères interdits dans un nom de feuille Excel, et longueur maximale.
+_SHEET_FORBIDDEN = re.compile(r"[\[\]:*?/\\]")
+_SHEET_MAX = 31
+
+
+def _sheet_ref(title: str) -> str:
+    return "'" + title.replace("'", "''") + "'!"
+
+
+def _sheet_ref_re(title: str):
+    """Référence à la feuille dans une formule : `'Claire Martin'!A1`, ou
+    `Feuil1!A1` quand le nom n'a pas besoin de guillemets."""
+    quoted = re.escape(_sheet_ref(title))
+    bare = r"(?<![\w.'])" + re.escape(title) + "!"
+    return re.compile(f"{quoted}|{bare}")
+
+
+def mask_sheet_titles(workbook, ner, ref: Referential,
+                      report: AuditReport):
+    """Masque les noms de feuille nominatifs, le temps d'un enregistrement.
+
+    Un classeur « une feuille par salarié » porte les noms dans les onglets,
+    que `scan_workbook` ne lit pas : ils ressortaient en clair dans
+    `xl/workbook.xml`. Les références à la feuille dans les formules et les
+    noms définis suivent le renommage, sinon le calcul casserait.
+
+    Renvoie une fonction d'annulation : la revue garde le classeur ouvert et
+    range ses cellules par nom de feuille d'origine, il faut donc rendre les
+    noms après l'écriture."""
+    renames: list[tuple[object, str, str]] = []
+    taken = {ws.title.lower() for ws in workbook.worksheets}
+    for ws in workbook.worksheets:
+        ents = [e for e in detect(ws.title, ner, ref) if e.confirmed]
+        if not ents:
+            continue
+        masked = _SHEET_FORBIDDEN.sub("", apply_masking(ws.title, ents, ref))
+        masked = masked.strip().strip("'")[:_SHEET_MAX] or "Feuille"
+        candidate, n = masked, 2
+        while candidate.lower() in taken:
+            suffix = f" ({n})"
+            candidate = masked[:_SHEET_MAX - len(suffix)] + suffix
+            n += 1
+        taken.add(candidate.lower())
+        for e in ents:
+            report.add(e.type, e.value, ref.tag_entity(e), "Nom de feuille")
+        renames.append((ws, ws.title, candidate))
+    if not renames:
+        return lambda: None
+
+    patterns = [(_sheet_ref_re(old), _sheet_ref(new)) for _ws, old, new in renames]
+
+    def rewrite(text: str) -> str:
+        for pattern, repl in patterns:
+            text = pattern.sub(lambda _m, r=repl: r, text)
+        return text
+
+    touched: list[tuple[object, str, object]] = []
+    for ws in workbook.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if _is_formula(cell):
+                    new = rewrite(str(cell.value))
+                    if new != cell.value:
+                        touched.append((cell, "value", cell.value))
+                        cell.value = new
+    for d in xlsx_parts._defined_name_values(workbook) + [
+            d for ws in workbook.worksheets
+            for d in xlsx_parts._defined_name_values(ws)]:
+        new = rewrite(d.attr_text)
+        if new != d.attr_text:
+            touched.append((d, "attr_text", d.attr_text))
+            d.attr_text = new
+    for ws, _old, new in renames:
+        ws.title = new
+
+    def undo() -> None:
+        for obj, attr, value in touched:
+            setattr(obj, attr, value)
+        for ws, old, _new in renames:
+            ws.title = old
+    return undo
+
+
+def sync_table_columns(workbook) -> None:
+    """Aligne les noms de colonne des tableaux Excel sur leur cellule d'en-tête.
+
+    `xl/tables/table*.xml` recopie chaque intitulé : masquer la cellule sans
+    lui laissait le nom d'origine en clair (et Excel proposait de réparer le
+    fichier, les deux ne concordant plus). Deux intitulés masqués en un même
+    « [PERSONNE] » sont départagés, un tableau exigeant des noms distincts."""
+    from openpyxl.utils import range_boundaries
+    for ws in workbook.worksheets:
+        for table in ws.tables.values():
+            if table.headerRowCount == 0 or not table.tableColumns:
+                continue
+            min_col, min_row, _max_col, _max_row = range_boundaries(table.ref)
+            seen: set[str] = set()
+            for i, column in enumerate(table.tableColumns):
+                cell = ws.cell(row=min_row, column=min_col + i)
+                name = cell.value if isinstance(cell.value, str) else column.name
+                base, n = name, 2
+                while name.lower() in seen:
+                    name = f"{base} {n}"
+                    n += 1
+                seen.add(name.lower())
+                if isinstance(cell.value, str) and cell.value != name:
+                    cell.value = name
+                column.name = name
+
+
+def save_workbook(workbook, ner, ref: Referential, report: AuditReport,
+                  out: Path) -> None:
+    """Dernière étape commune aux deux chemins : tableaux, noms de feuille,
+    écriture, puis purge des propriétés personnalisées et de la vignette,
+    qu'openpyxl recopie."""
+    sync_table_columns(workbook)
+    undo = mask_sheet_titles(workbook, ner, ref, report)
+    try:
+        workbook.save(out)
+    finally:
+        undo()
+    from anonymator.files.ooxml import xml_parts
+    xml_parts.postprocess_metadata(Path(out), report)
+
+
 def anonymize_workbook(path: Path, ner: NerDetector, ref: Referential,
                        output_dir: Path, when: datetime) -> tuple[Path, AuditReport]:
     """Chemin direct, sans revue : scan puis application immédiate.
@@ -254,5 +380,5 @@ def anonymize_workbook(path: Path, ner: NerDetector, ref: Referential,
     postprocess_workbook(result.workbook, ner, ref, report)
     purge_metadata(result.workbook, report)
     out = anonymized_path(path, output_dir, when)
-    result.workbook.save(out)
+    save_workbook(result.workbook, ner, ref, report, out)
     return out, report

@@ -29,26 +29,34 @@ def _ooxml_session(text):
     ref = Referential.load_default()
     units = [TextUnit([_Run(text)], "Corps")]
     scanned = scan.scan_units(units, NullNer(), ref)
+    saved = []      # texte tel qu'écrit à chaque enregistrement
     session = OoxmlReviewSession(units, scanned, ref,
-                                 save_fn=lambda out: None,
+                                 save_fn=lambda out: saved.append(units[0].text()),
                                  post_fn=lambda out, rep: None)
-    return session, units
+    return session, units, saved
 
 
 def test_ooxml_second_save_is_identical(tmp_path):
-    session, units = _ooxml_session("Contact: jean@ex.com et paul@ex.com")
+    session, units, saved = _ooxml_session("Contact: jean@ex.com et paul@ex.com")
     session.apply_and_save(tmp_path / "a.docx")
-    first = units[0].text()
     session.apply_and_save(tmp_path / "b.docx")
-    assert units[0].text() == first == "Contact: [EMAIL] et [EMAIL]"
+    assert saved == ["Contact: [EMAIL] et [EMAIL]"] * 2
 
 
 def test_ooxml_second_save_honours_a_new_choice(tmp_path):
-    session, units = _ooxml_session("Contact: jean@ex.com et paul@ex.com")
+    session, units, saved = _ooxml_session("Contact: jean@ex.com et paul@ex.com")
     session.apply_and_save(tmp_path / "a.docx")
     session.set_value_enabled("EMAIL", "paul@ex.com", False)
     session.apply_and_save(tmp_path / "b.docx")
-    assert units[0].text() == "Contact: [EMAIL] et paul@ex.com"
+    assert saved[-1] == "Contact: [EMAIL] et paul@ex.com"
+
+
+def test_ooxml_preview_shows_original_text_after_save(tmp_path):
+    """L'aperçu de la revue relit les unités : après l'écriture, elles doivent
+    rendre le texte d'origine, pas le texte masqué."""
+    session, units, _saved = _ooxml_session("Contact: jean@ex.com")
+    session.apply_and_save(tmp_path / "a.docx")
+    assert units[0].text() == "Contact: jean@ex.com"
 
 
 def _workbook(path):

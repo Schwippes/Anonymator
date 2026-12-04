@@ -27,8 +27,12 @@ COVERAGE_DOCX = {
         "Texte supprimé en révision suivie",
         "Instructions de champ (publipostage, liens)",
         "Données XML liées aux contrôles de contenu",
-        "Noms des auteurs de révisions et de commentaires",
-        "Purge des métadonnées (auteur, société, dernier éditeur…)",
+        "Noms des auteurs de révisions et de commentaires, et leur identifiant",
+        "Textes alternatifs des images et formes",
+        "Blocs de construction (QuickParts)",
+        "Graphiques : libellés masqués, classeur de données retiré",
+        "Purge des métadonnées (auteur, société, propriétés personnalisées…)",
+        "Retrait de la vignette d'aperçu",
     ],
     "non_traite": list(_DOC_NON_TRAITE),
 }
@@ -40,8 +44,12 @@ COVERAGE_PPTX = {
         "Masques et dispositions",
         "Adresse cible des liens hypertexte",
         "Données XML liées",
-        "Noms des auteurs de commentaires",
-        "Purge des métadonnées (auteur, société, dernier éditeur…)",
+        "Commentaires : texte, nom et identifiant des auteurs",
+        "Textes alternatifs des images et formes",
+        "Graphiques : libellés masqués, classeur de données retiré",
+        "Purge des métadonnées (auteur, société, titres des diapositives, "
+        "propriétés personnalisées…)",
+        "Retrait de la vignette d'aperçu (image de la 1re diapositive)",
     ],
     "non_traite": list(_DOC_NON_TRAITE),
 }
@@ -49,14 +57,15 @@ COVERAGE_PPTX = {
 COVERAGE_XLSX = {
     "traite": [
         "Cellules de toutes les feuilles, y compris masquées",
-        "Ligne d'en-tête",
+        "Ligne d'en-tête, et noms de colonne des tableaux Excel",
+        "Noms de feuille (références des formules suivies)",
         "Colonnes hors périmètre : lues sans le modèle, motifs sûrs masqués",
         "Commentaires de cellule et nom de leur auteur",
         "En-têtes et pieds de page de feuille",
         "Noms définis",
         "Textes entre guillemets d'une formule",
         "Retrait du cache des tableaux croisés dynamiques",
-        "Purge des métadonnées (auteur, titre, dernier éditeur…)",
+        "Purge des métadonnées (auteur, titre, propriétés personnalisées…)",
     ],
     "non_traite": [
         "Objets incorporés et images",

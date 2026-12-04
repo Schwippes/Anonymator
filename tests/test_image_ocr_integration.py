@@ -183,3 +183,18 @@ def test_une_photo_penchee_est_lue_ligne_par_ligne(tmp_path, pente):
     valeurs = {e.type: e.value for e in page.entities}
     assert valeurs.get("PHONE") == "06 12 34 56 78"
     assert valeurs.get("IBAN") == "FR76 3000 6000 0112 3456 7890 189"
+
+
+def test_la_photo_d_exemple_a_l_envers_est_relue_dans_le_bon_sens():
+    """exemples/photo_ecran_demo.jpg : capture penchée de 5° et rangée à
+    l'envers. Relue d'un quart de tour, ses lignes debout passaient pour
+    couchées et donnaient des zones couvrant la moitié de l'image."""
+    from anonymator.files.image import image_io, orientation
+    from anonymator.files.image.ocr import RapidOcrEngine
+    racine = Path(__file__).resolve().parent.parent
+    img = image_io.load_image(racine / "exemples" / "photo_ecran_demo.jpg")
+    boxes, angle = orientation.read_upright(RapidOcrEngine(), img)
+    assert angle == 180
+    texte = " ".join(b.text for b in boxes)
+    assert "FR76" in texte and "Lacroix" in texte
+    assert max(b.rect[3] - b.rect[1] for b in boxes) < 80

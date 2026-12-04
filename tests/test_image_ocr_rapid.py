@@ -265,3 +265,25 @@ def test_les_mots_portent_le_numero_de_leur_ligne():
     boxes = ocr_mod._split_into_words([(l0, "a b", 0.9), (l1, "c", 0.9)],
                                       [mots0, ()])
     assert [(b.text, b.line) for b in boxes] == [("a", 0), ("b", 0), ("c", 1)]
+
+
+def test_une_ligne_debout_n_est_pas_elargie(monkeypatch):
+    """Élargie selon sa hauteur, une ligne debout passait pour couchée : une
+    image à l'envers relue d'un quart de tour gagnait, avec des zones géantes."""
+    monkeypatch.setattr(ocr_mod, "_snap_to_ink", _SNAP)
+
+    class _Debout:
+        boxes = [[[10, 10], [30, 10], [30, 190], [10, 190]]]
+        txts = ("Claire Martin",)
+        scores = (0.99,)
+        word_results = ((("Claire", 0.99, [[10, 10], [60, 10], [60, 30], [10, 30]]),),)
+
+    class _Moteur(_FauxMoteur):
+        def __call__(self, arr, **kw):
+            return _Debout()
+
+    monkeypatch.setattr(ocr_mod, "_load_rapidocr", lambda: _Moteur)
+    image = Image.new("RGB", (100, 200), (255, 255, 255))
+    image.paste((0, 0, 0), (0, 0, 100, 200))           # encre partout autour
+    boxes = ocr_mod.RapidOcrEngine().read(image)
+    assert [b.rect for b in boxes] == [(10.0, 10.0, 30.0, 190.0)]

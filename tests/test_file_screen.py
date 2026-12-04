@@ -482,3 +482,73 @@ def test_unreadable_csv_is_reported_not_raised(qtbot, tmp_path):
     assert warn.called
     assert s.path is None and s.doc is None
     assert not s.btn_review.isEnabled()
+
+
+# ---- titre de l'aperçu et remise à zéro (repris du correctif local 7d21b52) ----
+
+def test_preview_title_follows_the_format(qtbot, tmp_path):
+    """L'écran sert à tous les fichiers : le titre de l'aperçu ne doit pas
+    parler d'écritures comptables devant un .docx."""
+    from tests.ooxml_fixtures import make_docx
+    s = _screen(); qtbot.addWidget(s)
+    assert "comptable" not in s._table_title.text().lower()
+    s.load_path(str(make_docx(tmp_path / "d.docx")))
+    assert s._table_title.text() == "Document — extrait"
+    src = tmp_path / "f.csv"
+    src.write_bytes("Nom;Montant\nClaire Martin;100,00\n".encode("cp1252"))
+    s.load_path(str(src))
+    assert s._table_title.text() == "Données — extrait"
+
+
+def test_free_text_txt_is_not_titled_as_data(qtbot, tmp_path):
+    """Un .txt en texte libre n'a pas de grille : pas de titre « Données »."""
+    src = tmp_path / "note.txt"
+    src.write_text("Claire Martin a appelé ce matin.", encoding="utf-8")
+    s = _screen(); qtbot.addWidget(s)
+    s.load_path(str(src))
+    assert s._table_title.text() == "Texte — extrait"
+
+
+def test_reset_empties_the_screen(qtbot, tmp_path):
+    src = tmp_path / "f.csv"
+    src.write_bytes("Nom;Montant\nClaire Martin;100,00\n".encode("cp1252"))
+    s = _screen({"Claire Martin": "PERSON"}); qtbot.addWidget(s)
+    s.load_path(str(src)); s.analyze()
+    qtbot.waitUntil(lambda: s.session is not None, timeout=5000)
+    s.reset()
+    assert s.path is None and s.doc is None and s.session is None
+    assert s.table.columnCount() == 0 and s.side.topLevelItemCount() == 0
+    assert s.side.isHidden() and s.pager_widget.isHidden()
+    assert s.header_switch.isHidden() and s.occ_badge.isHidden()
+    assert s.name_label.text() == "Aucun fichier"
+    assert not s.btn_review.isEnabled()
+
+
+def test_reset_keeps_the_missing_model_banner(qtbot, tmp_path):
+    """Le bandeau « modèle absent » suit le modèle, pas le fichier : ouvrir
+    un autre fichier ne doit pas le cacher."""
+    s = _screen(); qtbot.addWidget(s)
+    s.banner.setVisible(True)
+    src = tmp_path / "f.csv"
+    src.write_bytes("Nom;Montant\nClaire Martin;100,00\n".encode("cp1252"))
+    s.load_path(str(src))
+    assert not s.banner.isHidden()
+
+
+def test_second_file_starts_from_a_clean_screen(qtbot, tmp_path):
+    """Ouvrir un second fichier remet l'écran à zéro : rien de la revue du
+    premier (arbre, périmètre, aperçu) ne doit rester affiché."""
+    from tests.ooxml_fixtures import make_docx
+    s = _screen({"Claire Martin": "PERSON"}); qtbot.addWidget(s)
+    s.load_path(str(make_docx(tmp_path / "d.docx"))); s.analyze()
+    qtbot.waitUntil(lambda: s.session is not None, timeout=10000)
+    assert not s.perimetre_card.isHidden()
+    src = tmp_path / "f.xlsx"
+    from openpyxl import Workbook
+    wb = Workbook(); wb.active.append(["Nom"]); wb.save(src)
+    s.load_path(str(src))
+    assert s.session is None and s._ooxml is None
+    assert s.table.columnCount() == 0 and s.side.topLevelItemCount() == 0
+    assert s.perimetre_card.isHidden() and s.occ_badge.isHidden()
+    assert s.sheet_box.count() == 0
+    assert s._table_title.text() == "Classeur — extrait"

@@ -46,6 +46,20 @@ PAGE_SIZE = 20
 _OVERRIDE_MARK = {MASK: "🔒 ", CLEAR: "🔓 "}
 
 
+# Titre de l'aperçu selon ce qui est ouvert : l'écran sert à tous les fichiers,
+# pas seulement aux FEC.
+_PREVIEW_TITLE = {".xlsx": "Classeur", ".docx": "Document", ".pptx": "Présentation"}
+_PREVIEW_DEFAULT = "Aperçu du fichier"
+
+
+def _preview_title(suffix: str, tabular: bool) -> str:
+    if tabular:
+        return "Données — extrait"          # .csv, ou .txt délimité (FEC)
+    if suffix == ".txt":
+        return "Texte — extrait"
+    return f"{_PREVIEW_TITLE.get(suffix, _PREVIEW_DEFAULT)} — extrait"
+
+
 def _fmt_int(n: int) -> str:
     return f"{n:,}".replace(",", " ")   # espace fine insécable
 
@@ -136,7 +150,8 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         head = self.table.horizontalHeader()
         head.setSectionsClickable(True)
         head.sectionClicked.connect(self._on_header_clicked)
-        table_card = Card("document", "Écritures comptables — extrait")
+        table_card = Card("document", _PREVIEW_DEFAULT)
+        self._table_title = table_card.title_label
         # La détection d'en-tête est une heuristique : sur un fichier sans
         # colonne numérique elle se trompe, et tout le typage par nom de
         # colonne tombe avec elle. L'utilisateur doit pouvoir trancher.
@@ -277,20 +292,11 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         # Nouveau document : la table des pseudonymes du précédent est effacée.
         if self.on_new_document is not None:
             self.on_new_document()
+        self.reset()
         self.path = path
         self.doc = doc
-        self.session = None
-        self._ooxml = None
-        self._xlsx = None
-        self._sheet = None
-        self._sheet_to_restore = None
-        self._sheet_headers = {}
-        self._view = "grid"
-        self._pending_choices = None   # arbitrages d'un autre fichier : sans objet
-        self.side.hide(); self.pager_widget.hide()
-        self.occ_badge.hide(); self._hint.hide()
-        self.sheet_box.hide()
         suffix = self.path.suffix.lower()
+        self._table_title.setText(_preview_title(suffix, tabular))
         self.btn_review.setEnabled(
             suffix in (".csv", ".txt", ".xlsx", ".docx", ".pptx"))
         if tabular:
@@ -299,14 +305,37 @@ class FileScreen(QWidget, WorkerOwnerMixin):
             self.header_switch.blockSignals(False)
             self.header_switch.show()
             self._fill_preview(self.doc.rows[:50])
-        else:
-            # Un classeur n'est pas lu ici : sa grille apparaît avec l'analyse,
-            # qui le charge hors thread UI (cf. XlsxScanWorker).
-            self.header_switch.hide()
-            self.table.clear()
-            self.table.setRowCount(0)
-            self.table.setColumnCount(0)
+        # Sinon rien à lire ici : un classeur ou un document n'apparaît qu'avec
+        # l'analyse, qui le charge hors thread UI (cf. XlsxScanWorker).
+        self._set_meta()
+
+    def reset(self) -> None:
+        """Ramène l'écran à son état « aucun fichier ». Seul chemin de remise à
+        zéro de l'écran : un état oublié ici survivrait d'un fichier à l'autre.
+        Le bandeau « modèle absent » n'en dépend pas : il suit le modèle, pas
+        le fichier."""
+        self.path = None
+        self.doc = None
+        self.session = None
+        self._ooxml = None
+        self._xlsx = None
+        self._sheet = None
+        self._sheet_to_restore = None
+        self._sheet_headers = {}
+        self._view = "grid"
+        self._pending_choices = None   # arbitrages d'un autre fichier : sans objet
+        self.page = 0
+        self.side.blockSignals(True); self.side.clear(); self.side.blockSignals(False)
+        self.side.hide(); self.pager_widget.hide()
+        self.occ_badge.hide(); self._hint.hide()
+        self.sheet_box.blockSignals(True); self.sheet_box.clear(); self.sheet_box.blockSignals(False)
+        self.sheet_box.hide()
+        self.header_switch.hide()
         self.perimetre_card.setVisible(False)
+        self.table.clear(); self.table.setRowCount(0); self.table.setColumnCount(0)
+        self.lbl_page.setText(""); self.goto.clear()
+        self._table_title.setText(_PREVIEW_DEFAULT)
+        self.btn_review.setEnabled(False)
         self._set_meta()
 
     def _reject_file(self, title: str, detail: str) -> None:

@@ -7,6 +7,7 @@ from anonymator.ui.components.header import HeaderBand
 from anonymator.ui.components.nav_band import NavBand
 from anonymator.ui.components.cards import Card
 from anonymator.ui.components.entity_card import EntityCard
+from anonymator.ui.components.toggle import ToggleSwitch
 from anonymator.ui.theme import THEME_LABELS, label_for_theme, theme_for_label
 from anonymator.brand import is_locked
 from anonymator.referential import Referential
@@ -70,6 +71,19 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
         btn_dir.clicked.connect(self._choose_dir)
         row.addWidget(self.dir_edit); row.addWidget(btn_dir)
         general.body.addLayout(row)
+        name_row = QHBoxLayout()
+        self.name_toggle = ToggleSwitch()
+        self.name_toggle.setChecked(bool(getattr(prefs, "anonymize_filename", True)))
+        self.name_toggle.toggled.connect(self.set_anonymize_filename)
+        name_label = QLabel("Masquer aussi dans le nom du fichier produit")
+        name_label.setToolTip(
+            "Activé : ce qui est masqué dans le document l'est aussi dans le nom\n"
+            "du fichier anonymisé (même étiquette, même pseudonyme), ainsi que\n"
+            "les IBAN, SIREN, e-mails… et vos règles « Toujours masquer ».\n"
+            "Désactivé : le nom d'origine est repris tel quel.")
+        name_row.addWidget(self.name_toggle); name_row.addWidget(name_label)
+        name_row.addStretch()
+        general.body.addLayout(name_row)
         body.addWidget(general)
 
         # --- Carte TYPES D'ENTITÉS ---
@@ -216,6 +230,10 @@ class SettingsScreen(QWidget, WorkerOwnerMixin):
     def set_type_active(self, code: str, active: bool):
         self.prefs.entity_overrides[code] = active
         self._refresh_type_count()
+        self.on_apply()
+
+    def set_anonymize_filename(self, on: bool):
+        self.prefs.anonymize_filename = on
         self.on_apply()
 
     def _dir_typed(self):

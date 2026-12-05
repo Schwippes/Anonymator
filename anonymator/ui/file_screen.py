@@ -13,7 +13,8 @@ from anonymator.files.anonymize_file import (anonymize_file, UnsupportedFormat, 
                                              is_tabular)
 from anonymator.files import csv_io
 from anonymator.files.encoding import UnreadableText
-from anonymator.output_naming import anonymized_path, resolve_output_dir
+from anonymator.output_naming import (anonymized_path, rename_output,
+                                      resolve_output_dir)
 from anonymator.files.anonymize_file import csv_column_plans
 from anonymator.files.columns import classify_columns
 from anonymator.core.file_review_session import FileReviewSession
@@ -475,6 +476,7 @@ class FileScreen(QWidget, WorkerOwnerMixin):
                 report = self.session.apply_and_save(out)
             finally:
                 self.session.ref = scan_ref
+            out = self._finish_name(out, report, ref)
             self._table_written()
             return FileResult(out, report)
         try:
@@ -484,8 +486,19 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         except UnsupportedFormat as e:
             QMessageBox.warning(self, "Format non supporté", str(e))
             return None
+        result.output_path = self._finish_name(result.output_path, result.report, ref)
         self._table_written()
         return result
+
+    def _anonymize_filename(self) -> bool:
+        return bool(getattr(self.prefs, "anonymize_filename", True))
+
+    def _finish_name(self, out, report, ref):
+        """Option de Réglages : le nom du fichier produit est masqué comme son
+        contenu (même étiquette, même pseudonyme)."""
+        if not self._anonymize_filename():
+            return out
+        return rename_output(out, self.path, report, ref)
 
     # ---------- pseudonymes ----------
     def pseudonyms_on(self) -> bool:
@@ -543,7 +556,8 @@ class FileScreen(QWidget, WorkerOwnerMixin):
         self._set_busy(True)
         self._anon_worker = FileAnonymizeWorker(
             self.path, loader, self._export_ref(), out_dir, datetime.now(),
-            has_header=self._header_override())
+            has_header=self._header_override(),
+            anonymize_filename=self._anonymize_filename())
         self._anon_worker.done.connect(self._on_anonymized)
         self._anon_worker.error.connect(self._on_run_error)
         self.start_worker("_anon_worker", self._anon_worker)

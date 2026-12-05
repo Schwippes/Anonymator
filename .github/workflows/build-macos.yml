@@ -1,7 +1,7 @@
 # Build macOS (Apple Silicon) d'Anonymator.
 #
 # PyInstaller ne cross-compile pas : le .app doit etre construit sur macOS.
-# Ce workflow evite d'avoir a posseder un Mac. Le runner macos-14 est arm64,
+# Ce workflow evite d'avoir a posseder un Mac. Le runner macos-15 est arm64,
 # ce qui correspond a la seule cible viable : PyTorch ne publie plus de wheels
 # macOS x86_64 depuis la 2.3, les Macs Intel sont donc hors perimetre.
 #
@@ -22,6 +22,10 @@ on:
         type: choice
         options: [cap, cuma, dev, all]
         default: cap
+      tag:
+        description: "Tag a reconstruire (ex. v0.12.0). Vide = essai hors release de la branche"
+        type: string
+        default: ''
   push:
     tags: ['v*']
 
@@ -34,10 +38,16 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-14        # arm64 (Apple Silicon)
+    # macos-14 retire par GitHub le 2026-10 (run v0.12.0 annule : « configuration
+    # not supported »). macos-15 est aussi arm64 (Apple Silicon).
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
+      # Un lancement manuel avec « tag » reconstruit ce tag : le code compile est
+      # celui du tag (garde-fou de build.sh), seul ce workflow vient de la branche.
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       # Aligne sur l'environnement de developpement Windows (.venv en 3.14) :
       # un interpreteur different entre dev et CI est une source classique de
@@ -71,7 +81,7 @@ jobs:
       # build.sh). Un lancement manuel depuis une branche est un essai :
       # archive marquee « -hors-release », a ne pas diffuser.
       - name: Build
-        run: ./scripts/build.sh "${{ inputs.brand || 'all' }}" ${{ github.ref_type != 'tag' && '--hors-release' || '' }}
+        run: ./scripts/build.sh "${{ inputs.brand || 'all' }}" ${{ (github.ref_type != 'tag' && !inputs.tag) && '--hors-release' || '' }}
 
       # Le vrai piege de PyInstaller n'est pas le build mais le demarrage :
       # dylib manquante, plugin Qt absent... On lance donc chaque binaire gele

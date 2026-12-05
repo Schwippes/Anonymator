@@ -77,7 +77,9 @@ Après une release de test `vX.Y.Z` :
 
 - **PyInstaller ne cross-compile pas** : le `.app` doit être construit *sur* macOS.
   Le workflow `.github/workflows/build-macos.yml` s'en charge sur un runner
-  `macos-14` (arm64), ce qui évite d'avoir à posséder un Mac.
+  `macos-15` (arm64), ce qui évite d'avoir à posséder un Mac. (`macos-14`, retiré
+  par GitHub en octobre 2026, a fait annuler le build de la `v0.12.0`.) Pour reconstruire
+  un tag déjà poussé : Actions > build-macos > Run workflow, champ « tag » (ex. `v0.12.0`).
 - **arm64 uniquement** : PyTorch ne publie plus de wheels macOS x86_64 depuis la
   2.3. Supporter les Macs Intel impliquerait de figer `torch<=2.2` et un build
   séparé — hors périmètre. Cible = macOS 11+ sur puce Apple (M1 et plus).

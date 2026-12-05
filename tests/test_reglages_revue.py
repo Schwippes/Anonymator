@@ -109,10 +109,10 @@ def test_type_inactif_par_defaut_non_signale(qtbot, tmp_path):
 def test_retablir_les_types_par_defaut(qtbot, tmp_path):
     w = _win(qtbot, tmp_path)
     s = w.settings_screen
-    s.set_type_active("PERSON", False); s.set_type_active("BIC", True)
+    s.set_type_active("PERSON", False); s.set_type_active("BIC", False)
     s.restore_default_types()
     assert w.prefs.entity_overrides == {}
-    assert w.ref.is_active("PERSON") and not w.ref.is_active("BIC")
+    assert w.ref.is_active("PERSON") and w.ref.is_active("BIC")
     assert s._type_toggles["PERSON"].isChecked()
     assert not w.text_screen.types_banner.isVisibleTo(w.text_screen)
     assert json.loads((tmp_path / "p.json").read_text())["entity_overrides"] == {}

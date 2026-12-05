@@ -42,6 +42,57 @@ def test_les_textes_d_exemple_existent():
     assert "Julie Martin" in suite and "Martin signera" in suite
     assert "[Personne_1]" in (EX / "reponse_ia_demo.txt").read_text(encoding="utf-8")
     assert "[PERSONNE_1]" in (EX / "texte_balises_demo.txt").read_text(encoding="utf-8")
+    assert "M. Martin" in (EX / "texte_nom_seul_demo.txt").read_text(encoding="utf-8")
+    assert "SWIFT" in (EX / "texte_bic_demo.txt").read_text(encoding="utf-8")
+
+
+def _pseudonymise(nom, mapping, ref=None):
+    """Le chemin de l'écran Texte : détection puis pseudonymes numérotés."""
+    from anonymator.anonymize import apply_masking
+    from anonymator.core.chunking import detect_long
+    from anonymator.pseudonyms import PseudonymTable, PseudonymTagger
+    ref = ref or _ref()
+    texte = (EX / nom).read_text(encoding="utf-8")
+    ents = [e for e in detect_long(texte, FakeNer(mapping), ref) if e.confirmed]
+    table = PseudonymTable(ref)
+    table.bind(ents)
+    return apply_masking(texte, ents, ref, PseudonymTagger(table)), table
+
+
+def test_le_nom_seul_prend_le_numero_de_la_personne():
+    sortie, _ = _pseudonymise("texte_nom_seul_demo.txt", {"Claire Martin": "PERSON"})
+    assert "Martin" not in sortie and "MARTIN" not in sortie
+    assert sortie.count("[PERSONNE_1]") == 5
+    assert "M. [PERSONNE_1]" in sortie
+    assert "martin-pêcheur" in sortie
+
+
+def test_martin_seul_entre_deux_homonymes_est_a_verifier():
+    sortie, table = _pseudonymise("texte_suite_demo.txt", {
+        "Claire Martin": "PERSON", "Julie Martin": "PERSON", "Hugo Dupont": "PERSON"})
+    assert "Martin signera" not in sortie
+    martin = [e for e in table.entries() if e.canonical == "Martin"]
+    assert len(martin) == 1 and martin[0].ambiguous
+    assert {c.canonical for c in martin[0].candidates} == {"Claire Martin", "Julie Martin"}
+
+
+def test_le_bic_est_masque_et_les_mots_en_capitales_restent():
+    sortie, _ = _pseudonymise("texte_bic_demo.txt", {})
+    for bic in ("EXEMFRPPXXX", "DEMOFRPP123", "\nEXEMFRPP\n"):
+        assert bic not in sortie
+    assert "[BIC_1]" in sortie and "[BIC_3]" in sortie
+    assert "OBJET : VIREMENT EN ATTENTE DE PAIEMENT" in sortie
+    assert "Le VIREMENT sera fait dès réception du PAIEMENT." in sortie
+
+
+def test_les_villes_du_texte_d_exemple_deviennent_des_pseudonymes():
+    villes = {"Lyon": "CITY", "Toulouse": "CITY"}
+    sortie, _ = _pseudonymise("texte_demo.txt", villes)
+    assert "à [VILLE_1]" in sortie and "à [VILLE_2]" in sortie
+    assert "Lyon" not in sortie and "basé à Toulouse" not in sortie
+    coupe = Referential.load_default(overrides={"CITY": False})
+    sortie, _ = _pseudonymise("texte_demo.txt", villes, coupe)
+    assert "à Lyon" in sortie and "basé à Toulouse" in sortie
 
 
 # --- Fichier ---

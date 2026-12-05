@@ -6,6 +6,7 @@ from anonymator.user_rules import UserRules, keep_term_rule
 _TYPE_TO_NER_LABEL = {
     "PERSON": "personne",
     "ADDRESS": "adresse postale",
+    "CITY": "ville",
     "ORG": "organisation",
 }
 _DEFAULT_PATH = Path(__file__).parent / "config" / "entities.json"

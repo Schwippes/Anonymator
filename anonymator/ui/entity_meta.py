@@ -13,6 +13,7 @@ class EntityMeta:
 ENTITY_META = {
     "PERSON":      EntityMeta("PERSON", "Noms et prénoms de personnes", "person"),
     "ADDRESS":     EntityMeta("ADDRESS", "Adresses postales", "map-pin"),
+    "CITY":        EntityMeta("CITY", "Villes et communes", "map-pin"),
     "ORG":         EntityMeta("ORG", "Organisations, entreprises", "building"),
     "EMAIL":       EntityMeta("EMAIL", "Adresses e-mail", "mail"),
     "PHONE":       EntityMeta("PHONE", "Numéros de téléphone", "phone"),

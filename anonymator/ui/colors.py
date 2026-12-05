@@ -1,6 +1,7 @@
 ENTITY_COLORS = {
     "PERSON":      "#2d6cdf",
     "ADDRESS":     "#1f9d57",
+    "CITY":        "#52796f",
     "ORG":         "#0c8a93",
     "EMAIL":       "#8a3ffc",
     "PHONE":       "#d97400",

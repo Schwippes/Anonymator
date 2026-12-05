@@ -17,6 +17,10 @@ L'écran affiche les 5 dernières versions jusqu'à celle de l'exe.
 
 ## À venir
 
+- Un nom de famille employé seul (« Martin », « M. Martin ») est masqué quand la personne a été reconnue ailleurs dans le texte ; s'il peut désigner deux personnes, il est signalé « à vérifier ».
+- Le BIC d'un compte bancaire est désormais masqué, quand « BIC » ou « SWIFT » l'annonce ; les mots ordinaires en capitales restent lisibles.
+- Les villes (Lyon, Toulouse…) sont masquées comme les autres données : [VILLE_1], [VILLE_2]… Le type « Ville » peut être coupé dans les Réglages.
+
 ## v0.12.0 — 2026-12-04
 
 - Chaque écran a été passé en revue sous l'angle de la sécurité : de nombreux cas où une donnée pouvait rester lisible dans le fichier produit sont corrigés.

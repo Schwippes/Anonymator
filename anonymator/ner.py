@@ -31,6 +31,7 @@ class NullNer:
 _LABEL_TO_TYPE = {
     "personne": "PERSON",
     "adresse postale": "ADDRESS",
+    "ville": "CITY",
     "organisation": "ORG",
 }
 

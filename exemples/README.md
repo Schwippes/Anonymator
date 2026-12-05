@@ -222,6 +222,8 @@ point, la manipulation et le résultat attendu.
 | Texte | `texte_demo.txt` | noms, adresse, téléphones, identifiants et mots de passe |
 | Texte | `texte_suite_demo.txt` | suite du texte : les mêmes personnes gardent la même balise |
 | Texte | `texte_balises_demo.txt` | contient déjà `[PERSONNE_1]` : avertissement attendu |
+| Texte | `texte_nom_seul_demo.txt` | « Claire Martin » puis « Martin » seul, « M. Martin », « MARTIN » : même balise ; « martin-pêcheur » intact |
+| Texte | `texte_bic_demo.txt` | BIC annoncés par « BIC » ou « SWIFT » ; « VIREMENT » et « PAIEMENT » restent lisibles |
 | Texte | `reponse_ia_demo.txt` | réponse d'IA à coller pour remettre les vrais noms |
 | Fichier | `facture_tva_demo.txt` | n° de TVA intracommunautaire écrit par groupes |
 | Fichier | `clients_unicode_demo.txt` | `clients_demo.xlsx` enregistré par Excel en « Texte Unicode » (UTF-16) |

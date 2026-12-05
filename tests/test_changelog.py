@@ -130,8 +130,11 @@ def test_displayed_versions_are_tagged():
                               capture_output=True, text=True, check=True).stdout.split()
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git indisponible")
-    if not tags:
-        pytest.skip("clone sans tags")
-    for rel in changelog.recent(changelog.load(), __version__):
-        if rel.version != __version__:
-            assert f"v{rel.version}" in tags, rel.version
+    shallow = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+                             capture_output=True, text=True).stdout.strip() == "true"
+    missing = [r.version for r in changelog.recent(changelog.load(), __version__)
+               if r.version != __version__ and f"v{r.version}" not in tags]
+    if missing and shallow:
+        # La CI extrait un seul commit et ne voit que son propre tag.
+        pytest.skip(f"clone partiel, tags absents : {missing}")
+    assert not missing, missing

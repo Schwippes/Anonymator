@@ -21,16 +21,42 @@ def _matches(regex, text, etype):
         value = m.group(1)
         if value.isalpha():            # mot ordinaire (pas de chiffre/point/symbole) → pas un identifiant
             continue
+        # Ponctuation seule : « L'utilisateur / chef de plaine » donnait
+        # l'identifiant « / ». Un identifiant a au moins une lettre ou un chiffre.
+        if not any(c.isalnum() for c in value):
+            continue
         out.append(Entity(etype, value, m.start(1), m.end(1), "secret", 1.0))
     return out
 
 
 _WORD_RE = re.compile(r"\S+")
 
+# Noms de signets que Word fabrique lui-même (sommaire, renvois, surlignage) :
+# « _Toc195523712 » a majuscule, minuscules et chiffres, mais ne dit rien de
+# personne. Le masquer cassait en plus les liens du sommaire du document.
+_WORD_BOOKMARK_RE = re.compile(r"_(?:Toc|Ref|Hlk|GoBack|Hlt)\d*")
+
+# Nom de fichier : un mot de passe ne finit pas par « .txt ». Les noms d'export
+# (« Adh_PADE_26062.txt ») réunissent pourtant les trois signatures d'un secret.
+_FILE_EXTENSIONS = (
+    "txt csv tsv json xml html htm pdf doc docx docm dot dotx odt rtf xls xlsx "
+    "xlsm xlsb ods ppt pptx odp png jpg jpeg gif bmp tif tiff svg webp zip rar "
+    "7z gz tar log ini cfg conf yaml yml sql bak dat dbf mdb accdb eml msg vcf "
+    "ics mp3 mp4 wav avi mov exe msi dll bat cmd ps1 sh py js css md").split()
+_FILENAME_RE = re.compile(r"[^\\/:*?\"<>|]+\.(?:" + "|".join(_FILE_EXTENSIONS)
+                          + r")", re.IGNORECASE)
+
+
+def _is_known_identifier(token: str) -> bool:
+    t = token.strip("\"'«»“”‘’")
+    return bool(_WORD_BOOKMARK_RE.fullmatch(t) or _FILENAME_RE.fullmatch(t))
+
 
 def _looks_like_secret(token: str) -> bool:
     t = token.strip(".,;:()[]")
     if len(t) < 8:
+        return False
+    if _is_known_identifier(t):
         return False
     if t.isdigit() or t.isalpha():          # pur numérique ou pur alpha → pas un secret
         return False

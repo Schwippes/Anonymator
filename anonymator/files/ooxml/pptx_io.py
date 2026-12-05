@@ -8,10 +8,35 @@ from anonymator.files.ooxml import scan, xml_parts
 from anonymator.files.ooxml.text_unit import TextUnit
 
 
+_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_A_R, _A_BR, _A_FLD, _A_T = (f"{{{_A}}}r", f"{{{_A}}}br", f"{{{_A}}}fld",
+                             f"{{{_A}}}t")
+
+
+def _paragraph_runs(p) -> list:
+    """Runs du paragraphe dans l'ordre, sauts de ligne compris.
+
+    Un saut de ligne manuel (Maj+Entrée) est un <a:br/> entre deux runs : sans
+    lui, « Jean » et « Dupont » sur deux lignes d'une même zone se lisaient
+    « JeanDupont ». Les champs (<a:fld>, numéro de diapositive, date) portent
+    aussi du texte visible."""
+    runs_by_el = {r._r: r for r in p.runs}
+    out: list = []
+    for child in p._p:
+        if child.tag == _A_R and child in runs_by_el:
+            out.append(runs_by_el[child])
+        elif child.tag == _A_BR:
+            out.append(xml_parts.BreakRun(child, "\n", _A_T, _A_R))
+        elif child.tag == _A_FLD:
+            out.append(xml_parts.XmlRun(child, _A_T))
+    return out
+
+
 def _iter_frame(text_frame, location: str):
     for p in text_frame.paragraphs:
-        if p.runs:
-            yield TextUnit(list(p.runs), location)
+        runs = _paragraph_runs(p)
+        if any(not isinstance(r, xml_parts.BreakRun) for r in runs):
+            yield TextUnit(runs, location)
 
 
 def _iter_shapes(shapes, prefix: str):

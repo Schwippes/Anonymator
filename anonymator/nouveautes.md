@@ -17,6 +17,9 @@ L'écran affiche les 5 dernières versions jusqu'à celle de l'exe.
 
 ## À venir
 
+- Beaucoup moins de fausses alertes : les pronoms et les fonctions (« Il », « Rédacteur », « le chef de plaine »), les titres comme « Table des matières », les noms de fichiers et les lignes de sommaire ne sont plus pris pour des personnes ou des mots de passe.
+- Word et PowerPoint : deux mots séparés par une tabulation ou un retour à la ligne ne sont plus lus comme un seul mot.
+
 ## v0.12.0 — 2026-12-04
 
 - Chaque écran a été passé en revue sous l'angle de la sécurité : de nombreux cas où une donnée pouvait rester lisible dans le fichier produit sont corrigés.

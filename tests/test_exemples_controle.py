@@ -161,3 +161,31 @@ def test_reglages_abimes_mis_de_cote(tmp_path, nom):
         assert Preferences.load(cible).set_aside is not None
     else:
         assert UserRules.load(cible).set_aside is not None
+
+
+# --- Faux positifs (spécification fonctionnelle) ---
+
+# Ce que le modèle réel prenait à tort pour une personne ou une organisation
+# dans le document d'origine, plus les vraies données de l'exemple.
+_FAUX = {"Il": "PERSON", "Le chef de plaine": "PERSON", "chef de plaine": "PERSON",
+         "adhérent": "PERSON", "Rédacteur": "PERSON", "Utilisateur": "PERSON",
+         "Table des matières": "ORG"}
+_VRAIS = {"Delphine Salvatore": "PERSON", "Ateliers Tanguy EURL": "ORG",
+          "Pierre\nMarchand": "PERSON"}
+_SPEC = EX / "FS_Ateliers_Tanguy_EURL_plan_de_recolte_demo.docx"
+
+
+def test_la_specification_ne_signale_que_les_vraies_donnees(tmp_path):
+    res = anonymize_file(_SPEC, FakeNer({**_FAUX, **_VRAIS}), _ref(), tmp_path, WHEN)
+    trouves = {(r["type"], r["original"]) for r in res.report.to_rows()
+               if r["type"] != "META"}
+    assert trouves == {
+        ("PERSON", "Delphine Salvatore"), ("ORG", "Ateliers Tanguy EURL"),
+        ("PERSON", "Pierre\nMarchand"), ("LOGIN", "d.salvatore44"),
+        ("PASSWORD", "Rec0lte!2026"), ("PHONE", "05 32 14 79 60"),
+        ("EMAIL", "delphine.salvatore@ateliers-tanguy-demo.fr")}
+    restes = _restes(res.output_path, ["Salvatore", "Marchand", "Rec0lte"])
+    assert restes == {}
+    # Le sommaire garde ses liens vers les titres.
+    assert _restes(res.output_path, ["_Toc195523710"])
+

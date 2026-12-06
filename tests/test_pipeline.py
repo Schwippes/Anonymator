@@ -95,3 +95,47 @@ def test_forced_column_ignores_keep_rules():
         Rule("simple", "A*", "keep", True, "")]))
     assert detect_column("Alain", "PERSON", ref) == []
     assert [e.value for e in detect_column("Alain", "PERSON", ref, force=True)] == ["Alain"]
+
+
+# --- nom de famille seul d'une personne déjà repérée ---
+
+def _persons(text, mapping, ref=None):
+    ref = ref or Referential.load_default()
+    return [(e.value, text[e.start:e.end]) for e in detect(text, FakeNer(mapping), ref)
+            if e.type == "PERSON"]
+
+
+def test_surname_alone_is_masked_when_the_person_is_known():
+    text = ("Claire Martin a signé. Martin a rendu les clés. Badge remis à "
+            "M. Martin. Le dossier de Martin est complet. Boîte : MARTIN.")
+    found = [v for v, _ in _persons(text, {"Claire Martin": "PERSON"})]
+    assert found == ["Claire Martin", "Martin", "Martin", "Martin", "MARTIN"]
+
+
+def test_surname_echo_is_whole_word_and_case_sensitive():
+    text = "Claire Martin observe un martin-pêcheur près de Saint-Martin et Martinez."
+    found = [v for v, _ in _persons(text, {"Claire Martin": "PERSON"})]
+    assert found == ["Claire Martin"]
+
+
+def test_first_name_alone_is_not_echoed():
+    text = "Claire Martin arrive. Claire repart."
+    assert [v for v, _ in _persons(text, {"Claire Martin": "PERSON"})] == ["Claire Martin"]
+
+
+def test_no_echo_without_a_full_name():
+    text = "Martin signera le bail."
+    assert _persons(text, {}) == []
+
+
+def test_keep_rule_on_the_person_stops_the_echo():
+    ref = Referential.load_default().with_user_rules(
+        UserRules([Rule("simple", "Claire Martin", "keep", True, "")]))
+    text = "Claire Martin arrive. Martin repart."
+    assert _persons(text, {"Claire Martin": "PERSON"}, ref) == []
+
+
+def test_echo_is_dropped_when_person_type_is_off():
+    ref = Referential.load_default(overrides={"PERSON": False})
+    text = "Claire Martin arrive. Martin repart."
+    assert _persons(text, {"Claire Martin": "PERSON"}, ref) == []

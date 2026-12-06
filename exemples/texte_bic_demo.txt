@@ -1,0 +1,6 @@
+OBJET : VIREMENT EN ATTENTE DE PAIEMENT
+Compte de Hugo Dupont : FR76 3000 4028 3700 0123 4567 873, BIC EXEMFRPPXXX.
+Pour le second compte, le code SWIFT de la banque est DEMOFRPP123.
+BIC :
+EXEMFRPP
+Le VIREMENT sera fait dès réception du PAIEMENT.

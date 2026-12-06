@@ -8,7 +8,13 @@ Texte
 - `texte_suite_demo.txt` : texte_demo.txt suivi de phrases qui reprennent un
   nom déjà vu et posent un homonyme (même nom, même numéro ; « Martin » seul) ;
 - `reponse_ia_demo.txt` : la réponse d'IA à coller dans « Réponse de l'IA » ;
-- `texte_balises_demo.txt` : un texte qui contient déjà des balises.
+- `texte_balises_demo.txt` : un texte qui contient déjà des balises ;
+- `texte_nom_seul_demo.txt` : une personne citée en entier puis par son seul
+  nom de famille (début de phrase, « M. Martin », milieu de phrase,
+  capitales), plus un « martin-pêcheur » qui doit rester en clair ;
+- `texte_bic_demo.txt` : des BIC annoncés par « BIC » ou « SWIFT », et des
+  mots en capitales qui ont la forme d'un BIC (« VIREMENT », « PAIEMENT »)
+  et doivent rester lisibles.
 
 Fichier
 - `clients_unicode_demo.txt` : clients_demo.xlsx exporté comme le fait Excel
@@ -62,6 +68,23 @@ REPONSE_IA = ("Bonjour, j'ai bien noté que [PERSONNE_1] a emménagé au "
               "[PERSONNE_2] la rappelle au [TEL_2] 🙂. La personne 1 sur 3 du "
               "dossier reste à contacter.")
 
+TEXTE_NOM_SEUL = (
+    "Claire Martin a signé le bail de l'appartement le 3 mars.\n"
+    "Martin a rendu l'état des lieux le lendemain.\n"
+    "Le gardien a remis le badge à M. Martin, faute de mieux.\n"
+    "Le dossier de Martin est désormais complet.\n"
+    "Sur la boîte aux lettres, l'étiquette indique MARTIN.\n"
+    "Depuis la fenêtre, on voit un martin-pêcheur sur la rivière.\n")
+
+TEXTE_BIC = (
+    "OBJET : VIREMENT EN ATTENTE DE PAIEMENT\n"
+    "Compte de Hugo Dupont : FR76 3000 4028 3700 0123 4567 873, "
+    "BIC EXEMFRPPXXX.\n"
+    "Pour le second compte, le code SWIFT de la banque est DEMOFRPP123.\n"
+    "BIC :\n"
+    "EXEMFRPP\n"
+    "Le VIREMENT sera fait dès réception du PAIEMENT.\n")
+
 
 def _police(taille: int):
     for chemin in ("C:/Windows/Fonts/arial.ttf",
@@ -90,6 +113,8 @@ def texte() -> None:
         "Compte rendu déjà passé dans un outil : [PERSONNE_1] a rappelé "
         "Hugo Dupont au 07 98 76 54 32 pour le dossier de [PERSONNE_1].\n",
         encoding="utf-8")
+    (EX / "texte_nom_seul_demo.txt").write_text(TEXTE_NOM_SEUL, encoding="utf-8")
+    (EX / "texte_bic_demo.txt").write_text(TEXTE_BIC, encoding="utf-8")
 
 
 # --- Fichier -------------------------------------------------------------

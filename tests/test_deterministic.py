@@ -56,7 +56,19 @@ def test_spans_are_correct():
 
 def test_detects_bic():
     assert ("BIC", "BNPAFRPPXXX") in types_at("Virement BIC BNPAFRPPXXX vers...")
-    assert ("BIC", "SOGEFRPP") in types_at("ref SOGEFRPP fin")
+    assert ("BIC", "EXEMFRPPXXX") in types_at("RIB FR76 … (BIC EXEMFRPPXXX).")
+    assert ("BIC", "AGRIFRPP882") in types_at("Code BIC/SWIFT : AGRIFRPP882 fin")
+    assert ("BIC", "DEMOFRPP123") in types_at("le code Swift de la banque est DEMOFRPP123")
+    assert ("BIC", "SOGEFRPP") in types_at("BIC :\nSOGEFRPP")
+
+
+def test_bic_needs_bic_or_swift_nearby():
+    """« VIREMENT » et « PAIEMENT » ont la forme d'un BIC (8 capitales, ME =
+    Monténégro) : sans « BIC » ni « SWIFT » à proximité, ils restent lisibles."""
+    for text in ("ref SOGEFRPP fin", "OBJET : VIREMENT EN ATTENTE DE PAIEMENT",
+                 "BIC\n\nSOGEFRPP", "Cubic SOGEFRPP", "bic sogefrpp",
+                 "BIC de la banque, voir le relevé joint en annexe : SOGEFRPP"):
+        assert not [e for e in detect_deterministic(text) if e.type == "BIC"], text
 
 
 def test_detects_postal_code_fr():
@@ -83,7 +95,7 @@ def test_invalid_nir_emitted_unconfirmed():
 def test_invalid_bic_still_skipped():
     # "ZZZZZZZZ" a le bon FORMAT BIC mais "ZZ" n'est pas un pays ISO valide :
     # le validateur échoue → BIC n'est pas "unconfirmable", donc rejeté (pas émis).
-    ents = detect_deterministic("code ZZZZZZZZ")
+    ents = detect_deterministic("BIC ZZZZZZZZ")
     assert not [e for e in ents if e.type == "BIC"]
 
 

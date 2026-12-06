@@ -20,6 +20,9 @@ L'écran affiche les 5 dernières versions jusqu'à celle de l'exe.
 - Beaucoup moins de fausses alertes : les pronoms et les fonctions (« Il », « Rédacteur », « le chef de plaine »), les titres comme « Table des matières », les noms de fichiers et les lignes de sommaire ne sont plus pris pour des personnes ou des mots de passe.
 - Word et PowerPoint : deux mots séparés par une tabulation ou un retour à la ligne ne sont plus lus comme un seul mot.
 - Le nom du fichier anonymisé est masqué lui aussi : un nom, une société ou un numéro qui figurait dans le nom d'origine y est remplacé comme dans le document. Un interrupteur dans Réglages permet de garder le nom d'origine.
+- Un nom de famille employé seul (« Martin », « M. Martin ») est masqué quand la personne a été reconnue ailleurs dans le texte ; s'il peut désigner deux personnes, il est signalé « à vérifier ».
+- Le BIC d'un compte bancaire est désormais masqué, quand « BIC » ou « SWIFT » l'annonce ; les mots ordinaires en capitales restent lisibles.
+- Les villes (Lyon, Toulouse…) sont masquées comme les autres données : [VILLE_1], [VILLE_2]… Le type « Ville » peut être coupé dans les Réglages.
 
 ## v0.12.0 — 2026-12-04
 

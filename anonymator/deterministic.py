@@ -24,8 +24,6 @@ _PATTERNS = [
      "VAT", lambda v: vat_fr_is_plausible(v)),
     (re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){2,8}\b"),
      "IBAN", lambda v: iban_is_valid(v)),
-    (re.compile(r"\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b"),
-     "BIC", lambda v: bic_is_plausible(v)),
     (re.compile(r"\b\d{14}\b"), "SIRET", lambda v: luhn_is_valid(v)),
     (re.compile(r"\b\d{9}\b"), "SIREN", lambda v: luhn_is_valid(v)),
     (re.compile(r"\b[12]\s?\d{2}\s?\d{2}\s?(?:\d{2}|2[AB])\s?\d{3}\s?\d{3}\s?\d{2}\b"),
@@ -78,6 +76,16 @@ _CONTEXTUAL_PATTERNS = [
     # montant et la masquer rendrait un FEC illisible. L'OCR et les documents
     # bureautiques écrivent pourtant presque toujours les numéros espacés. La
     # forme collée, elle, reste captée sans contexte par \b\d{14}\b.
+    # BIC (code SWIFT) : 8 ou 11 capitales, la forme de n'importe quel mot en
+    # majuscules (« ATTESTATION », « FACTURATION »). Seul le mot « BIC » ou
+    # « SWIFT » juste avant (même ligne, ou fin de la ligne précédente pour un
+    # libellé « BIC : » posé au-dessus de sa valeur) en fait un code banque :
+    # « BIC EXEMFRPPXXX », « Code BIC/SWIFT : AGRIFRPP882 ». Le pays (5e et 6e
+    # lettres) doit en plus être un code ISO.
+    (re.compile(r"(?<![^\W_])(?i:bic|swift)(?![^\W_])"
+                r"(?:[^\n\r]{0,40}?|[ \t]*:?[ \t]*\r?\n[ \t]*)"
+                r"(?<![A-Z0-9])([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)(?![A-Za-z0-9])"),
+     "BIC", bic_is_plausible),
     (re.compile(r"(?<!\w)SIRET\s*(?:n°|:)?\s*"
                 r"(\d{3}[  ]\d{3}[  ]\d{3}[  ]\d{5})(?!\d)"),
      "SIRET", luhn_is_valid),

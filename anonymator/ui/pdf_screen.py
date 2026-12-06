@@ -1,7 +1,7 @@
 # anonymator/ui/pdf_screen.py
 from datetime import datetime
 from pathlib import Path
-from anonymator.output_naming import resolve_output_dir
+from anonymator.output_naming import rename_output, resolve_output_dir
 from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QPushButton,
                                QLabel, QFileDialog, QMessageBox, QTreeWidget,
                                QTreeWidgetItem, QHeaderView)
@@ -428,8 +428,15 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
                                           ner=ner, ref=ref, report=report,
                                           remove_images=not self._images_read,
                                           labels_by_page=labels)
+        out = self._finish_name(out, report, ref)
         self._table_written()
         return FileResult(out, report)
+
+    def _finish_name(self, out, report, ref):
+        """Option de Réglages : nom du fichier produit masqué comme son contenu."""
+        if not getattr(self.prefs, "anonymize_filename", True):
+            return out
+        return rename_output(out, self.path, report, ref)
 
     # ---------- pseudonymes ----------
     def pseudonyms_on(self) -> bool:
@@ -473,11 +480,13 @@ class PdfScreen(QWidget, WorkerOwnerMixin):
         if self.session is not None:
             res = self._with_session_ref(ref, lambda: pdf_io.anonymize_pdf_text_from_session(
                 self.path, self.session, out_dir, when))
+            res.output_path = self._finish_name(res.output_path, res.report, ref)
             self._table_written()
             return res
         try:
             ner = self.loader.get()
             res = pdf_io.anonymize_pdf_text(self.path, ner, ref, out_dir, when)
+            res.output_path = self._finish_name(res.output_path, res.report, ref)
             self._table_written()
             return res
         except (ScannedPdfNotSupported, EncryptedPdfError, CorruptPdfError) as e:

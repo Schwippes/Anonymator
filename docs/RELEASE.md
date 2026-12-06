@@ -162,6 +162,26 @@ pile du relevé v0.8.0 (plus `rapidocr` 3.9.2) :
 `.venv/Scripts/python -m pip install -r requirements.txt -c constraints.txt`.
 Sans lui, PySide6/shiboken6 6.12 est tiré et la suite de tests plante au hasard.
 
+## v0.13.0 — 2026-12-06
+
+Version mineure : **détection plus juste**, et nom du fichier produit masqué.
+Texte utilisateur dans `anonymator/nouveautes.md` ; détail dans chaque PR.
+
+- **Nom du fichier produit** (PR #27) : masqué comme le contenu (nom, société,
+  numéro). Interrupteur dans Réglages, allumé par défaut.
+- **Faux positifs** (PR #28) : pronoms, fonctions, titres de sommaire, noms de
+  fichiers et lignes de sommaire ne sont plus pris pour des personnes ou des
+  mots de passe ; tabulation et retour à la ligne séparent les mots en docx/pptx.
+- **Nom de famille seul, BIC, villes** (PR #29) : nom seul masqué quand la
+  personne est reconnue ailleurs (homonyme « à vérifier ») ; BIC masqué quand
+  « BIC » ou « SWIFT » l'annonce ; villes en `[VILLE_x]`, type coupable dans
+  les Réglages.
+
+**À valider avec le vrai modèle** : point 19 du mémo (faux positifs) et les
+villes sur `exemples/texte_demo.txt`.
+
+**Composants embarqués** : à relever au build (`pip list --format=freeze`).
+
 ## v0.12.0 — 2026-12-04
 
 Version mineure : **revues de sécurité de tous les écrans** (PR #11 à #22) et

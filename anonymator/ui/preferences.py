@@ -18,6 +18,8 @@ class Preferences:
     launch_count: int = 0
     # Pseudonymes numérotés ([PERSONNE_1]) plutôt qu'étiquette unique ([PERSONNE])
     pseudonyms: bool = True
+    # Masquer aussi dans le nom du fichier produit ce que le contenu masque
+    anonymize_filename: bool = True
     # Rempli au chargement si le fichier était illisible et a été mis de côté
     # (jamais enregistré) : MainWindow le signale à l'utilisateur.
     set_aside: Path | None = field(default=None, repr=False, compare=False)
@@ -45,4 +47,5 @@ class Preferences:
                    ner_stoplist=stoplist,
                    registration=_typed(data.get("registration"), str, "pending"),
                    launch_count=_typed(data.get("launch_count"), int, 0),
-                   pseudonyms=_typed(data.get("pseudonyms"), bool, True))
+                   pseudonyms=_typed(data.get("pseudonyms"), bool, True),
+                   anonymize_filename=_typed(data.get("anonymize_filename"), bool, True))

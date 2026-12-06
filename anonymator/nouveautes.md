@@ -17,6 +17,8 @@ L'écran affiche les 5 dernières versions jusqu'à celle de l'exe.
 
 ## À venir
 
+- Le nom du fichier anonymisé est masqué lui aussi : un nom, une société ou un numéro qui figurait dans le nom d'origine y est remplacé comme dans le document. Un interrupteur dans Réglages permet de garder le nom d'origine.
+
 ## v0.12.0 — 2026-12-04
 
 - Chaque écran a été passé en revue sous l'angle de la sécurité : de nombreux cas où une donnée pouvait rester lisible dans le fichier produit sont corrigés.

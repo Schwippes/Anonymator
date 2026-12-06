@@ -133,3 +133,13 @@ def test_theme_selector_present_in_dev(qtbot):
     reset_brand()
     s = _settings(); qtbot.addWidget(s)
     assert hasattr(s, "theme_box")
+
+
+def test_interrupteur_nom_du_fichier_allume_par_defaut_et_enregistre(qtbot):
+    prefs = Preferences(); applied = []
+    s = SettingsScreen(Referential.load_default(), prefs,
+                       on_apply=lambda: applied.append(1), on_back=lambda: None)
+    qtbot.addWidget(s)
+    assert s.name_toggle.isChecked()
+    s.name_toggle.setChecked(False)
+    assert prefs.anonymize_filename is False and applied

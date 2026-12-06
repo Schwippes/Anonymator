@@ -223,6 +223,9 @@ point, la manipulation et le résultat attendu.
 | Texte | `texte_suite_demo.txt` | suite du texte : les mêmes personnes gardent la même balise |
 | Texte | `texte_balises_demo.txt` | contient déjà `[PERSONNE_1]` : avertissement attendu |
 | Texte | `reponse_ia_demo.txt` | réponse d'IA à coller pour remettre les vrais noms |
+| Fichier | `Relance_delphine.salvatore@ateliers-tanguy.net_FR7616806050140009182736413_demo.txt` | e-mail et IBAN dans le **nom** du fichier seulement : le nom produit devient `Relance_[EMAIL]_[IBAN]_demo_ano_…` |
+| Fichier | `997465075FEC20251231.txt`, `Contrat_prestation_Ateliers_Tanguy_EURL.docx` | nom du fichier produit masqué comme le contenu (SIREN du FEC, raison sociale) |
+| PDF | `Bulletin_de_paie_2025-06_LACROIX_Damien.pdf` | nom « NOM_Prénom » masqué comme le « Prénom NOM » du bulletin |
 | Fichier | `facture_tva_demo.txt` | n° de TVA intracommunautaire écrit par groupes |
 | Fichier | `clients_unicode_demo.txt` | `clients_demo.xlsx` enregistré par Excel en « Texte Unicode » (UTF-16) |
 | Fichier | `clients_binaire_demo.csv` | classeur `.xlsx` renommé en `.csv`, à refuser |

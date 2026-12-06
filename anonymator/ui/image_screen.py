@@ -11,7 +11,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
-from anonymator.output_naming import resolve_output_dir
+from anonymator.output_naming import rename_output, resolve_output_dir
 from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout,
                                QPushButton, QLabel, QFileDialog, QMessageBox,
                                QTreeWidget, QTreeWidgetItem, QHeaderView)
@@ -351,8 +351,13 @@ class ImageScreen(QWidget, WorkerOwnerMixin):
             return None
         out_dir = Path(output_dir) if output_dir else self._default_output_dir()
         rects = self.session.retained_rects_by_page().get(0, [])
-        return image_io.anonymize_image_redact(
+        out = image_io.anonymize_image_redact(
             self.path, rects, out_dir, when or datetime.now())
+        if getattr(self.prefs, "anonymize_filename", True):
+            # Nom masqué comme l'image : les valeurs caviardées y prennent
+            # l'étiquette de leur type.
+            out = rename_output(out, self.path, self.session.report(), self.ref)
+        return out
 
     def _default_output_dir(self) -> Path:
         return resolve_output_dir(getattr(self.prefs, "output_dir", None), self.path)

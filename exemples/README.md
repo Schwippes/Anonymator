@@ -233,6 +233,7 @@ point, la manipulation et le résultat attendu.
 | Fichier | `suivi_heures_demo.xlsx` | un onglet par salarié, tableaux, formules croisées, commentaire, propriétés |
 | Fichier | `suivi_heures_endommage_demo.xlsx` | classeur tronqué, à refuser |
 | Fichier | `compte_rendu_revisions_demo.docx` | révisions suivies et commentaire Word |
+| Fichier | `FS_Ateliers_Tanguy_EURL_plan_de_recolte_demo.docx` | spécification avec sommaire, noms de fichiers d'export, pronoms et fonctions (« Il », « Rédacteur », « le chef de plaine ») : aucun ne doit être signalé |
 | Fichier | `synthese_tcd_demo.xlsx` | tableau croisé dynamique des heures par salarié |
 | PDF | `note_dossier_capture_demo.pdf` | note avec une capture d'écran porteuse de données |
 | PDF | `pdf_elements_caches_demo.pdf` | pièces jointes, tampon, JavaScript, texte alternatif, vignette |

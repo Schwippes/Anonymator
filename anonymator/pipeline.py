@@ -3,6 +3,7 @@ from anonymator.deterministic import detect_deterministic
 from anonymator.secrets_detect import detect_secrets
 from anonymator.merge import merge_entities
 from anonymator.ner import NerDetector
+from anonymator.ner_filter import drop_spurious
 from anonymator.referential import Referential
 from anonymator.user_rules import detect_forced, apply_allow
 
@@ -60,6 +61,9 @@ def detect(text: str, ner: NerDetector, ref: Referential) -> list[Entity]:
     labels = ref.active_ner_labels()
     ner_entities = ner.detect(text, labels) if labels else []
     ner_entities = [e for e in ner_entities if ref.is_active(e.type)]
+    # Pronoms, fonctions (« Il », « Rédacteur », « le chef de plaine ») et
+    # titres de structure (« Table des matières ») : cf. ner_filter.
+    ner_entities = drop_spurious(ner_entities)
     forced = detect_forced(text, rules)
     # « Ne jamais masquer » s'applique AVANT la fusion : appliquée après, elle
     # retirait une entité gagnante avec tout ce que la fusion lui avait fait

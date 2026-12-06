@@ -104,7 +104,86 @@ class NodeRun:
         self._el.text = value
 
 
-def paragraph_runs(p_element, t_tags=_WORD_TEXT_TAGS) -> list[XmlRun]:
+class BreakRun:
+    """Pseudo-run d'un séparateur sans texte : tabulation (<w:tab/>), saut de
+    ligne (<w:br/>, <w:cr/>, <a:br/>).
+
+    Ces éléments ne portent aucun texte, et les ignorer collait les mots qu'ils
+    séparent : une entrée de sommaire « Principe<TAB>3 » devenait
+    « Principe3 », lue comme un mot de passe ; deux lignes « Jean » / « Dupont »
+    d'une même cellule devenaient « JeanDupont ». Le séparateur entre donc dans
+    le texte analysé sous la forme d'un caractère, sans jamais être réécrit :
+    il reste dans le document tel quel. Si un masquage commence sur lui, le
+    texte de remplacement est posé dans un nœud de texte juste après."""
+
+    def __init__(self, element, char: str, t_tag: str, r_tag: str | None = None):
+        # r_tag : run à créer autour du nœud de texte quand le séparateur est
+        # hors run (<a:br/> de PowerPoint est frère des <a:r>).
+        self._el, self._char = element, char
+        self._t_tag, self._r_tag = t_tag, r_tag
+
+    @property
+    def text(self) -> str:
+        return self._char
+
+    @text.setter
+    def text(self, value: str) -> None:
+        extra = value.replace(self._char, "", 1) if self._char in value else value
+        if not extra:
+            return
+        node = etree.Element(self._t_tag)
+        node.text = extra
+        if extra != extra.strip() and self._r_tag is None:
+            node.set(_XML_SPACE, "preserve")
+        if self._r_tag is not None:
+            run = etree.Element(self._r_tag)
+            run.append(node)
+            node = run
+        self._el.addnext(node)
+
+
+_W_TAB = f"{{{_W}}}tab"
+_W_BR = f"{{{_W}}}br"
+_W_CR = f"{{{_W}}}cr"
+_BREAK_CHARS = {_W_TAB: "\t", _W_BR: "\n", _W_CR: "\n"}
+
+
+def _run_segments(r_element, t_tags) -> list:
+    """Le <w:r> découpé en segments, dans l'ordre : un XmlRun par suite de nœuds
+    de texte, un BreakRun par tabulation ou saut de ligne.
+
+    Un run sans séparateur donne un seul XmlRun, comme avant. Les séparateurs
+    ne sont pris que dans le flux visible (<w:t>/<w:delText>) : une instruction
+    de champ n'en a pas."""
+    tags = (t_tags,) if isinstance(t_tags, str) else tuple(t_tags)
+    if _W_T not in tags or not any(c.tag in _BREAK_CHARS for c in r_element):
+        return [XmlRun(r_element, tags)]
+    segments: list = []
+    group: list = []
+    for child in r_element:
+        if child.tag in tags:
+            group.append(child)
+        elif child.tag in _BREAK_CHARS:
+            if group:
+                segments.append(_NodesRun(group))
+                group = []
+            segments.append(BreakRun(child, _BREAK_CHARS[child.tag], _W_T))
+    if group:
+        segments.append(_NodesRun(group))
+    return segments
+
+
+class _NodesRun(XmlRun):
+    """XmlRun restreint à une suite donnée de nœuds de texte du run."""
+
+    def __init__(self, nodes):
+        self._nodes = nodes
+
+    def _texts(self):
+        return self._nodes
+
+
+def paragraph_runs(p_element, t_tags=_WORD_TEXT_TAGS) -> list:
     """Les <w:r> du paragraphe, dans l'ordre du document.
 
     Ne pas se contenter des enfants directs : le texte d'un lien hypertexte est
@@ -113,9 +192,11 @@ def paragraph_runs(p_element, t_tags=_WORD_TEXT_TAGS) -> list[XmlRun]:
     adresse e-mail est saisie — ce texte, invisible pour `findall`, ressortait
     donc en clair du document anonymisé.
 
+    Les tabulations et sauts de ligne deviennent des segments (cf. BreakRun).
+
     On s'arrête aux zones de texte (<w:txbxContent>) : elles ont leur propre
     passe, et les compter ici décalerait les offsets du paragraphe porteur."""
-    runs: list[XmlRun] = []
+    runs: list = []
     r_tag, txbx_tag = f"{{{_W}}}r", f"{{{_W}}}txbxContent"
 
     def walk(element) -> None:
@@ -123,7 +204,7 @@ def paragraph_runs(p_element, t_tags=_WORD_TEXT_TAGS) -> list[XmlRun]:
             if child.tag == txbx_tag:
                 continue
             if child.tag == r_tag:
-                runs.append(XmlRun(child, t_tags))
+                runs.extend(_run_segments(child, t_tags))
             else:
                 walk(child)
 

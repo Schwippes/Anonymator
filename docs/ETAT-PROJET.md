@@ -21,10 +21,10 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 
 | Repère | Valeur au 2026-12-03 |
 |---|---|
-| Version courante | **`0.12.0`** du 2026-12-04 : revues de sécurité de tous les écrans, page « Nouveautés » (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
+| Version courante | **`0.13.0`** du 2026-12-06 : nom du fichier produit masqué, moins de faux positifs, nom seul, BIC, villes (`anonymator/__init__.py` = source de vérité, dupliquée dans `pyproject.toml`) |
 | Tags posés | `v0.2.0` → `v0.10.0`, sans trou (`v0.5.2` n'a jamais existé : son contenu est parti en `v0.6.0`) |
 | Diffusé sur pCloud | **`v0.8.1`** — la `v0.9.1` est buildée mais **pas encore déposée** ; la `v0.10.0` n'est **pas buildée** (voir « À faire en premier ») |
-| `main` depuis `v0.12.0` | rien |
+| `main` depuis `v0.13.0` | rien |
 | Tests | `1131 passed, 1 failed, 15 deselected` sur le PC de build (2026-12-04, `v0.12.0` ; l'échec, un test qui voyait le vrai cache GLiNER du poste, est corrigé dans le commit de release). Les 15 désélectionnés sont les tests `integration`. Voir l'encadré ci-dessous |
 
 > ⚠️ **Nombre de tests.** Ce fichier a longtemps affiché des comptes faux ou figés (637, 815, 826…). Le compte
@@ -54,6 +54,7 @@ Développement piloté par specs puis plans (`docs/superpowers/`), en TDD, exéc
 | PDF : OCR des images posées dans les pages, refus du texte vectorisé et des PDF mixtes ; seconde analyse, Réglages, bouton « Remise à zéro » | **`v0.10.0`** (taguée, pas buildée) |
 | Pseudonymes numérotés (Texte, Fichier, PDF) + page « Réponse de l'IA » | **`v0.11.0`** |
 | Revues de sécurité de chaque écran (PR #11 à #22) + page « Nouveautés » dans À propos | **`v0.12.0`** |
+| Nom du fichier produit masqué, faux positifs, nom de famille seul, BIC, villes `[VILLE_x]` (PR #27 à #29) | **`v0.13.0`** |
 | Build macOS Apple Silicon (workflow CI) | code sur `main`, **jamais exécuté** |
 | Landing page Cum'Anonyme (`html/index.html`) et doc utilisateur Notion | publiées |
 

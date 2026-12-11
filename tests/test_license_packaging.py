@@ -44,3 +44,15 @@ def test_build_script_ships_examples_next_to_exe():
     pour que l'utilisateur les trouve à côté de l'exe (comme le LICENSE)."""
     script = (ROOT / "scripts" / "build.ps1").read_text(encoding="utf-8")
     assert "exemples" in script
+
+
+def test_spec_bundles_every_config_file():
+    """Chaque fichier de anonymator/config/ est embarqué par le .spec.
+
+    `Referential.load_default` ignore sans erreur un `ner_stoplist.json`
+    absent : un oubli dans les `datas` ne se voyait que dans l'app construite,
+    par des termes « Ne jamais masquer » par défaut qui manquaient."""
+    spec = (ROOT / "anonymator.spec").read_text(encoding="utf-8")
+    for f in sorted((ROOT / "anonymator" / "config").glob("*.json")):
+        rel = f.relative_to(ROOT).as_posix()
+        assert f"'{rel}'" in spec, f"{rel} absent des datas de anonymator.spec"

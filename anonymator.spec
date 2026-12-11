@@ -45,6 +45,9 @@ a = Analysis(
         ('LICENSE', '.'),
         ('third-party-licenses', 'third-party-licenses'),
         ('anonymator/config/entities.json', 'anonymator/config'),
+        # Termes « Ne jamais masquer » par défaut (lus par referential.load_default,
+        # qui les ignore sans bruit s'ils manquent : d'où le test de packaging)
+        ('anonymator/config/ner_stoplist.json', 'anonymator/config'),
         # Page « Nouveautés » de l'écran À propos (lue par anonymator/changelog.py)
         ('anonymator/nouveautes.md', 'anonymator'),
         ('anonymator/ui/assets/anonymator.ico', 'anonymator/ui/assets'),

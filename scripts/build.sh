@@ -70,7 +70,7 @@ print(b.exe_name + '	' + b.product_name)
 # (pCloud, mail, telechargement) avec un message trompeur. La destinataire n'est
 # pas developpeuse : la procedure doit voyager AVEC l'app, pas dans docs/.
 write_readme() {
-    local exe="$1" product="$2" dest="$3"
+    local exe="$1" product="$2" dest="$3" stem="$4"
     local title="$product pour macOS"
     cat > "$dest" <<EOF
 $title
@@ -88,26 +88,38 @@ Ce message est trompeur : l'application n'est pas endommagee. macOS bloque par
 defaut toute application qui n'a pas ete enregistree aupres d'Apple (un
 abonnement payant que ce projet n'a pas souscrit).
 
-Pour l'autoriser :
+Pour l'autoriser, AVANT de ranger l'application dans Applications :
 
-  1. Glissez $exe.app dans votre dossier Applications.
+  1. Laissez le dossier $stem
+     dans Telechargements (double-cliquez sur le .zip s'il n'est pas deja
+     decompresse).
 
   2. Ouvrez le Terminal
      (Applications > Utilitaires > Terminal, ou Cmd+Espace puis « Terminal »).
 
   3. Copiez-collez EXACTEMENT cette ligne, puis appuyez sur Entree :
 
-         xattr -dr com.apple.quarantine /Applications/$exe.app
+         xattr -dr com.apple.quarantine ~/Downloads/$stem/$exe.app
 
      (rien ne s'affiche : c'est normal, cela signifie que tout s'est bien passe)
 
-  4. Lancez l'application normalement. Les lancements suivants sont directs.
+     Si le dossier est ailleurs : tapez « xattr -dr com.apple.quarantine »
+     suivi d'un espace, glissez $exe.app dans la fenetre du Terminal (le
+     chemin s'ecrit tout seul), puis appuyez sur Entree.
 
-Si le Terminal vous intimide, l'alternative sans ligne de commande :
-faites un clic droit sur l'app > Ouvrir, puis confirmez. Sur les versions
-recentes de macOS, passez plutot par Reglages Systeme > Confidentialite et
-securite : un bouton « Ouvrir quand meme » y apparait apres une tentative
-de lancement bloquee.
+  4. Glissez ensuite $exe.app dans votre dossier Applications.
+
+  5. Lancez l'application normalement. Les lancements suivants sont directs.
+
+Pourquoi cet ordre : sur les versions recentes de macOS, la protection
+« Gestion des apps » interdit au Terminal de modifier une application deja
+rangee dans Applications (« Operation not permitted »). Si c'est votre cas,
+mettez $exe.app a la corbeille, double-cliquez de nouveau sur le .zip, puis
+reprenez a l'etape 3 en glissant la nouvelle copie dans le Terminal.
+
+L'alternative sans ligne de commande (clic droit sur l'app > Ouvrir, ou
+Reglages Systeme > Confidentialite et securite > « Ouvrir quand meme »)
+ne suffit pas toujours sur les versions recentes de macOS.
 
 PREREQUIS
 ---------
@@ -157,7 +169,7 @@ for b in "${targets[@]}"; do
     rm -rf "$stage"; mkdir -p "$stage"
     ditto "$app" "$stage/$exe.app"          # ditto preserve symlinks + signature
     cp LICENSE "$stage/LICENSE"             # AGPL visible a la racine, cf. docs/RELEASE.md
-    write_readme "$exe" "$product" "$stage/LISEZ-MOI.txt"
+    write_readme "$exe" "$product" "$stage/LISEZ-MOI.txt" "$stem"
     if [[ -d exemples ]]; then cp -R exemples "$stage/exemples"; fi
 
     zip_path="dist/$stem.zip"

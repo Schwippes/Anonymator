@@ -8,8 +8,9 @@
 # Le .app produit est signe ad-hoc par PyInstaller (obligatoire sur arm64 pour
 # qu'il s'execute), mais NI signe Developer ID NI notarise : c'est un choix
 # assume, l'usage macOS etant strictement local. L'artefact telecharge depuis
-# cette page porte donc le drapeau de quarantaine, a lever une fois :
-#   xattr -dr com.apple.quarantine ~/Downloads/CAPnonyme.app
+# cette page porte donc le drapeau de quarantaine, a lever une fois, AVANT de
+# ranger l'app dans /Applications (« Gestion des apps » l'interdit ensuite) :
+#   xattr -dr com.apple.quarantine ~/Downloads/CAPnonyme-vX.Y.Z-macOS-arm64/capnonyme.app
 # (Un build local via scripts/build.sh ne pose pas ce probleme : la quarantaine
 # ne frappe que les fichiers telecharges.) Cf. docs/RELEASE.md, section macOS.
 name: build-macos

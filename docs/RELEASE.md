@@ -126,11 +126,18 @@ pas un cas limite.
 La procédure de déblocage voyage donc **avec l'application** : `scripts/build.sh`
 écrit un `LISEZ-MOI.txt` à la racine de l'archive, à côté du `.app` et du
 `LICENSE`. Il est rédigé pour une utilisatrice non développeuse et contient la
-commande exacte, nom d'application substitué :
+commande exacte, noms de dossier et d'application substitués :
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/CAPnonyme.app
+xattr -dr com.apple.quarantine ~/Downloads/CAPnonyme-v0.13.0-macOS-arm64/capnonyme.app
 ```
+
+La commande vise l'application **encore dans Téléchargements**, avant de la
+ranger dans Applications. Sur les macOS récents, la protection « Gestion des
+apps » refuse au Terminal toute modification d'une application déjà rangée dans
+`/Applications` (`Operation not permitted` sur chaque fichier) ; la seule autre
+issue serait d'accorder cette autorisation au Terminal, ce qu'on ne veut pas
+demander à une utilisatrice. Constaté sur macOS 27.2.1 avec la v0.13.0.
 
 Cette notice est générée, pas recopiée : le nom de produit vient de
 `product_name()` et la taille du modèle de `MODEL_DOWNLOAD_SIZE`
